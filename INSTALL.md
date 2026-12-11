@@ -3,6 +3,8 @@
 Works on Debian/Ubuntu/Raspberry Pi OS, Fedora/RHEL/Rocky/Alma, openSUSE, Arch and Alpine.
 Supported service managers: systemd, OpenRC and SysV init.
 
+Router: tested on MikroTik RouterOS 7 and later.
+
 ## 1. Prepare the router
 ```
 /snmp set enabled=yes
