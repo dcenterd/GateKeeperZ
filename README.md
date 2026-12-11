@@ -1,5 +1,8 @@
 # GateKeeperZ
 
+[![Tested on Raspberry Pi](https://img.shields.io/badge/Tested%20on-Raspberry%20Pi-A22846?logo=raspberrypi&logoColor=white)](https://www.raspberrypi.com/)
+[![RouterOS 7+](https://img.shields.io/badge/RouterOS-7%2B-293239?logo=mikrotik&logoColor=white)](https://mikrotik.com/software)
+
 A self-hosted web dashboard that tracks internet usage on a MikroTik router.
 
 - **WAN usage:** polls the router's 64-bit interface counters over SNMP v2c and stores them in SQLite. It shows live, hourly, daily and monthly graphs.
