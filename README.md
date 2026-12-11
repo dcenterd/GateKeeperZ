@@ -9,6 +9,8 @@ A self-hosted web dashboard that tracks internet usage on a MikroTik router.
 
 It is a single Python (Flask) service. SNMP is built in, so no net-snmp tools are needed.
 
+> **Compatibility:** tested on MikroTik RouterOS 7 and later.
+
 ## Screenshots
 
 The screenshots use demo data: the devices, addresses and traffic are made up.
