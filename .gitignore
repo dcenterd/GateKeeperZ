@@ -1,0 +1,12 @@
+*.db
+*.db-wal
+*.db-shm
+backups/
+dist/
+__pycache__/
+*.pyc
+venv/
+.venv/
+.deploy.conf
+.deploy_mikrotik/
+graphify-out/

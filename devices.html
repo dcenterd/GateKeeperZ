@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wi-Fi Devices · GATEKEEPERZ</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="/style.css">
+<script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="/tz.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <nav>
+    <a href="/">WAN usage</a>
+    <a href="/devices" class="active">Wi-Fi devices</a>
+    <a href="/history">History</a>
+    <a href="/database">Database</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  <span class="sub" id="info"></span>
+  <span id="authlink"></span>
+</header>
+<div class="banner" id="notice" hidden></div>
+<div class="alert" id="newAlert" hidden></div>
+<div class="alert danger" id="flagAlert" hidden></div>
+
+<main>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card">
+    <h2>Devices <span class="sub">(click to show or hide in all graphs; dashed = not connected now)</span></h2>
+    <div class="chips" id="deviceChips"></div>
+  </section>
+
+  <section class="card">
+    <h2>Connected now</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr id="devHead">
+          <th class="sortable" data-sort="name">Device</th>
+          <th class="sortable" data-sort="ip">IP address</th>
+          <th class="sortable" data-sort="mac">MAC</th>
+          <th class="sortable num" data-sort="signal">Signal</th>
+          <th class="sortable num" data-sort="uptime">Connected</th>
+          <th class="sortable num" data-sort="rx">↓ now</th>
+          <th class="sortable num" data-sort="tx">↑ now</th>
+          <th class="sortable num" data-sort="today">Today (↓+↑)</th>
+        </tr></thead>
+        <tbody id="deviceRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Live speed per device <span class="sub" id="liveTitle">(Mbps, last 15 minutes)</span></h2>
+    <div class="controls">
+      <label class="inline">Window
+        <select id="liveWin"><option value="15" selected>15 min</option><option value="30">30 min</option><option value="45">45 min</option><option value="60">60 min</option><option value="custom">Custom…</option></select>
+        <input type="number" id="liveCustom" min="1" max="180" value="90" style="width:5em" hidden> <span class="sub" id="liveCustomUnit" hidden>min (1–180)</span>
+      </label>
+      <label class="inline">Show
+        <select id="liveDir"><option value="rx_mbps">Download</option><option value="tx_mbps">Upload</option></select>
+      </label>
+      <label class="inline">Scale
+        <select id="liveScale" title="Use Logarithmic or Zoom when one busy device hides the quiet ones">
+          <option value="linear">Linear (true size)</option>
+          <option value="log">Logarithmic (see small and big together)</option>
+          <option value="zoom">Zoom on quiet devices (clip the busiest)</option>
+        </select>
+      </label>
+      <label class="inline"><input type="checkbox" id="liveNums"> Show each device's peak on the graph</label>
+    </div>
+    <div class="chart-box"><canvas id="liveChart"></canvas></div>
+    <div class="sub" id="liveScaleNote"></div>
+  </section>
+
+  <section class="card">
+    <h2>Daily total per device (download + upload)</h2>
+    <div class="controls">
+      <label class="inline">Show
+        <select id="weekView">
+          <option value="week">This week</option>
+          <option value="last">Last week</option>
+          <option value="rolling">Last 7 days</option>
+        </select>
+      </label>
+      <span class="sub" id="weekRange"></span>
+    </div>
+    <script>try { const v = localStorage.getItem("mtWeekView"); if (v) document.getElementById("weekView").value = v; } catch (e) {}</script>
+    <div class="sub">Each bar is one day. The colored blocks are the devices; the number on top is the day's total.</div>
+    <div class="chart-box"><canvas id="weekChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>One day, hour by hour</h2>
+    <div class="controls">
+      <label class="inline">Day <select id="daySel"></select></label>
+      <label class="inline">Show
+        <select id="hourDir">
+          <option value="total" selected>Total (download + upload)</option>
+          <option value="rx">Download</option>
+          <option value="tx">Upload</option>
+        </select>
+      </label>
+      <label class="inline">Chart
+        <select id="hourStyle"><option value="line">Line</option><option value="bars">Rounded bars</option><option value="clock">24-hour round chart</option><option value="donut">Donut</option></select>
+      </label>
+      <label class="inline"><input type="checkbox" id="showNums"> Show numbers on graph</label>
+    </div>
+    <div class="controls">
+      <span class="sub">Zoom into part of the day:</span>
+      <span class="spacer"></span>
+      <button type="button" id="hzPanL" title="Move the view earlier">◀</button>
+      <button type="button" id="hzPanR" title="Move the view later">▶</button>
+      <button type="button" id="hzIn" title="Zoom in">＋ Zoom in</button>
+      <button type="button" id="hzOut" title="Zoom out">－ Zoom out</button>
+      <button type="button" id="hzReset" title="Show the whole day">Reset</button>
+    </div>
+    <div class="chart-box" id="hourBox"><canvas id="hourChart"></canvas></div>
+    <div class="chart-box" id="hourRoundBox" hidden><canvas id="hourRound"></canvas><div id="hourCenter" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none"></div></div>
+    <div class="lat-nav" id="hzNav" title="Drag the highlighted part to move it, drag its edges to zoom, or click elsewhere to jump">
+      <canvas id="hzOv"></canvas>
+      <div class="lat-sel" id="hzSel"><i class="h l"></i><i class="h r"></i></div>
+    </div>
+    <div class="sub" id="hzRange" style="margin:6px 0 10px"></div>
+    <div class="summary" id="daySummary"></div>
+  </section>
+  <section class="card">
+    <h2>Limits &amp; unusual activity</h2>
+    <div class="sub">Devices with a limit, or flagged as unusual. Set limits in <a href="/settings" style="color:var(--accent)">Settings</a> (empty = unlimited).</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Device</th><th>Today</th><th>This month</th><th>Status</th></tr></thead>
+      <tbody id="limitRows"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Top talkers</h2>
+    <div class="controls">
+      <div class="tabs" id="topTabs">
+        <button data-p="today" class="on">Today</button><button data-p="thisweek">This week</button><button data-p="week">7 days</button>
+        <button data-p="month">This month</button><button data-p="cycle">Billing cycle</button>
+      </div>
+      <span class="sub" id="topTotal"></span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>Device</th><th class="num">↓ Download</th><th class="num">↑ Upload</th><th class="num">Total</th><th>Share</th></tr></thead>
+      <tbody id="topRows"></tbody></table></div>
+  </section>
+
+  <section class="card" id="nfuCard">
+    <h2>Top Sites &amp; Apps <span class="sub">(everyone together, then each user)</span></h2>
+    <div class="controls">
+      <label class="inline">Period <select id="nfuDays"><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
+      <label class="inline">Sort by <select id="nfuDir"><option value="total">Total</option><option value="rx">Download</option><option value="tx">Upload</option></select></label>
+      <label class="inline">Show <select id="nfuLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></label>
+      <div class="tabs" id="nfuTabs"><button data-by="site" class="on">Sites</button><button data-by="service">Services</button></div>
+      <button type="button" id="nfuOwnAll" title="Look up the owner of every unnamed IP address in these cards">Look up unnamed IPs</button>
+    </div>
+    <div class="sub" id="nfuNote" style="margin:4px 0 8px"></div>
+    <div class="nfu-grid" id="nfuGrid"></div>
+  </section>
+
+  <section class="card" id="nfCard">
+    <h2>Top Sites &amp; Apps <span class="sub">(one device in detail)</span></h2>
+    <div class="controls">
+      <label class="inline">Device <select id="nfDev"><option value="">All devices</option></select></label>
+      <label class="inline">Period <select id="nfDays"><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
+      <label class="inline">Sort by <select id="nfDir"><option value="total">Total</option><option value="rx">Download</option><option value="tx">Upload</option></select></label>
+      <div class="tabs" id="nfTabs"><button data-by="site" class="on">Sites</button><button data-by="service">Services</button></div>
+      <button type="button" id="nfOwnAll" title="Look up the owner of every IP address in this list">Look up all owners</button>
+      <span class="sub" id="nfTotal"></span>
+    </div>
+    <div class="sub" id="nfNote" style="margin:4px 0 8px"></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th id="nfHead">Site / app</th><th class="num">↓ Download</th><th class="num">↑ Upload</th><th>Share</th><th>Details</th></tr></thead>
+      <tbody id="nfRows"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Signal strength over time <span class="sub">(hourly average, last 24 hours)</span></h2>
+    <div class="sub">Closer to 0 dBm is better. Below about -75 dBm usually means a weak connection.</div>
+    <div class="chart-box"><canvas id="sigChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>All known devices</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Device</th><th>IP address</th><th>First seen</th><th>Last seen</th><th class="num">Total time online</th><th>Status</th></tr></thead>
+      <tbody id="knownRows"></tbody></table></div>
+    <div class="sub" style="margin-top:8px">Want friendlier names? <a href="/settings" style="color:var(--accent)">Rename devices in Settings</a>.</div>
+  </section>
+</main>
+
+<script>
+/* ---------- constants and helpers ---------- */
+const PALETTE = ["#4363d8","#e6194b","#3cb44b","#f58231","#911eb4","#00a6a6","#c9a227","#f032e6","#808000","#795548"];
+const pad = n => String(n).padStart(2, "0");
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+Chart.defaults.color = css("--text");
+Chart.defaults.borderColor = css("--border");
+const fmtGB = v => v >= 1 ? v.toFixed(2) + " GB" : Math.round(v * 1000) + " MB";
+const fmtMB = v => v >= 1000 ? (v / 1000).toFixed(2) + " GB" : v.toFixed(v >= 100 ? 0 : 1) + " MB";
+const fmtTime = ts => hms(ts);
+const getJSON = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + " -> " + r.status); return r.json(); };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const colorOf = d => PALETTE[d.color_index % PALETTE.length];
+const zeros = n => Array(n).fill(0);
+
+/* ---------- state (filled from the API) ---------- */
+let DEVICES = [];                                  // GET /api/devices
+let WEEK = { days: [], devices: {} };              // GET /api/devices/week
+let HOURLY = { devices: {} };                      // GET /api/devices/hourly?date=
+let LIVE = { ts: [], devices: {} };                // GET /api/devices/live
+const visible = new Set(), seen = new Set();       // device filter
+let selDate = null, chipSig = "";
+
+const shown = () => DEVICES.filter(d => visible.has(d.mac));
+const daySel = document.getElementById("daySel");
+
+async function loadDevices() {
+  DEVICES = await getJSON("/api/devices");
+  DEVICES.forEach(d => { if (!seen.has(d.mac)) { seen.add(d.mac); visible.add(d.mac); } });
+}
+const liveMinutes = () => {                          // window picked above: 15 / 30 / 45 / 60 or a custom number (server keeps at most 180)
+  const sel = document.getElementById("liveWin").value;
+  return Math.max(1, Math.min(180, Math.round(sel === "custom" ? +document.getElementById("liveCustom").value || 15 : +sel)));
+};
+async function loadLive()   { LIVE = await getJSON("/api/devices/live?minutes=" + liveMinutes()); }
+async function loadWeek()   { WEEK = await getJSON("/api/devices/week?view=" + document.getElementById("weekView").value); fillDaySelect(); }
+async function loadHourly() { if (selDate) HOURLY = await getJSON("/api/devices/hourly?date=" + selDate); }
+
+function fillDaySelect() {
+  const days = WEEK.days.filter(d => !d.future), dates = days.map(d => d.date);     // future days have no data
+  const same = daySel.options.length === dates.length && [...daySel.options].every((o, i) => o.value === dates[i]);
+  if (same) return;
+  daySel.innerHTML = "";
+  const todayIso = window.todayIso();
+  days.forEach(d => daySel.add(new Option(`${d.weekday} ${d.date}${d.date === todayIso ? " (today)" : ""}`, d.date)));
+  if (!dates.includes(selDate)) selDate = dates[dates.length - 1];
+  daySel.value = selDate;
+}
+
+/* ---------- tiles ---------- */
+function renderTiles() {
+  const online = DEVICES.filter(d => d.online).length;
+  const today = DEVICES.reduce((a, d) => a + d.today_gb, 0);
+  const week = Object.values((WEEK && WEEK.devices) || {}).reduce((a, arr) => a + arr.reduce((x, y) => x + y, 0), 0);
+  const top = [...DEVICES].sort((a, b) => b.today_gb - a.today_gb)[0];
+  const topHtml = top && top.today_gb > 0
+    ? `<b style="color:${colorOf(top)}">${esc(top.name)}</b><span class="sub">${fmtGB(top.today_gb)}</span>`
+    : `<b>-</b>`;
+  document.getElementById("tiles").innerHTML = `
+    <div class="tile"><span class="sub">Wi-Fi devices connected</span><b>${online}</b></div>
+    <div class="tile"><span class="sub">Today, all devices</span><b>${fmtGB(today)}</b></div>
+    <div class="tile"><span class="sub">${{ week: "This week", last: "Last week", rolling: "Last 7 days" }[document.getElementById("weekView").value]}, all devices</span><b>${fmtGB(week)}</b></div>
+    <div class="tile"><span class="sub">Top device today</span>${topHtml}</div>`;
+
+  const fresh = DEVICES.filter(d => d.is_new);
+  const na = document.getElementById("newAlert");
+  na.hidden = !fresh.length;
+  na.innerHTML = fresh.length ? `<b>New device${fresh.length > 1 ? "s" : ""} on your network:</b> ${fresh.map(d => `${esc(d.name)} (${esc(d.ip || d.mac)})`).join(", ")}` : "";
+
+  const over = DEVICES.filter(d => d.limit_status === "over"), unu = DEVICES.filter(d => d.unusual);
+  const fa = document.getElementById("flagAlert");
+  fa.hidden = !(over.length || unu.length);
+  fa.innerHTML = [over.length ? `<b>Over limit:</b> ${over.map(d => `${esc(d.name)} (${Math.round(Math.max(d.day_pct ?? 0, d.month_pct ?? 0))}%)`).join(", ")}` : "",
+                  unu.length ? `<b>Unusual activity:</b> ${unu.map(d => `${esc(d.name)} (${d.unusual.last_hour_mb} MB in the last hour, usually ${d.unusual.usual_mb} MB)`).join(", ")}` : ""].filter(Boolean).join("<br>");
+
+  const notice = document.getElementById("notice");
+  notice.hidden = DEVICES.length > 0;
+  notice.textContent = "No Wi-Fi clients recorded yet. Give it a minute after starting the script. If this stays empty, check the log for 'Wi-Fi poll error'.";
+}
+
+/* ---------- device chips ---------- */
+function renderChips() {
+  const sig = DEVICES.map(d => d.mac + d.name + d.online).join("|") + [...visible].join(",");
+  if (sig === chipSig) return;
+  chipSig = sig;
+  const box = document.getElementById("deviceChips"); box.innerHTML = "";
+  DEVICES.forEach(d => {
+    const c = document.createElement("span");
+    c.className = "chip" + (visible.has(d.mac) ? " on" : "") + (d.online ? "" : " off-line");
+    c.style.setProperty("--c", colorOf(d));
+    c.innerHTML = `<span class="dot"></span>${esc(d.name)}`;
+    c.title = d.mac;
+    c.onclick = () => { visible.has(d.mac) ? visible.delete(d.mac) : visible.add(d.mac); renderChips(); renderCharts(); };
+    box.appendChild(c);
+  });
+}
+
+/* ---------- table: connected now ---------- */
+const UNIT_SECS = { w: 604800, d: 86400, h: 3600, m: 60, s: 1 };
+const uptimeSecs = s => [...String(s || "").matchAll(/(\d+)([wdhms])/g)].reduce((a, m) => a + m[1] * UNIT_SECS[m[2]], 0);
+const ipNum = ip => String(ip || "").split(".").reduce((a, o) => a * 256 + (+o || 0), 0);
+// first = direction used the first time a column is clicked (1 = A-Z / smallest first, -1 = biggest first)
+const COLS = {
+  name:   { get: d => d.name.toLowerCase(),  text: true, first: 1 },
+  ip:     { get: d => ipNum(d.ip),                        first: 1 },
+  mac:    { get: d => d.mac,                 text: true, first: 1 },
+  signal: { get: d => d.signal ?? -999,                   first: -1 },   // -45 dBm is stronger than -77
+  uptime: { get: d => uptimeSecs(d.uptime),               first: -1 },
+  rx:     { get: d => d.rx_mbps,                          first: -1 },
+  tx:     { get: d => d.tx_mbps,                          first: -1 },
+  today:  { get: d => d.today_gb,                         first: -1 },
+};
+let sortKey = "name", sortDir = 1;                         // 1 = ascending, -1 = descending
+
+function markSort() {
+  document.querySelectorAll("#devHead th").forEach(th => {
+    const on = th.dataset.sort === sortKey;
+    th.classList.toggle("asc", on && sortDir === 1);
+    th.classList.toggle("desc", on && sortDir === -1);
+  });
+}
+document.getElementById("devHead").onclick = e => {
+  const th = e.target.closest("th[data-sort]");
+  if (!th) return;
+  const k = th.dataset.sort;
+  if (k === sortKey) sortDir = -sortDir;                   // same column again: reverse
+  else { sortKey = k; sortDir = COLS[k].first; }
+  renderTable();
+};
+
+function renderTable() {
+  const col = COLS[sortKey];
+  const rows = DEVICES.filter(d => d.online).sort((a, b) => {
+    const x = col.get(a), y = col.get(b);
+    const c = (col.text ? String(x).localeCompare(String(y)) : x - y) * sortDir;
+    return c || a.name.localeCompare(b.name);              // ties keep a stable A-Z order
+  });
+  markSort();
+  document.getElementById("deviceRows").innerHTML = rows.length ? rows.map(d => `
+    <tr class="${d.limit_status === "over" ? "over-row" : d.unusual ? "unusual-row" : ""}" style="--c:${colorOf(d)}">
+      <td><span class="dev"><span class="dot"></span>${esc(d.name)}</span>${d.is_new ? '<span class="badge">NEW</span>' : ""}${d.limit_status === "over" ? '<span class="badge warn">OVER LIMIT</span>' : d.limit_status === "warn" ? '<span class="badge amber">NEAR LIMIT</span>' : ""}${d.unusual ? `<span class="badge amber" title="${d.unusual.last_hour_mb} MB in the last hour, usually ${d.unusual.usual_mb} MB">UNUSUAL</span>` : ""}</td>
+      <td>${esc(d.ip)}</td><td class="mac">${esc(d.mac)}</td>
+      <td class="num">${d.signal ?? "-"} dBm</td><td class="num">${esc(d.uptime)}</td>
+      <td class="num">${d.rx_mbps.toFixed(2)} Mbps</td><td class="num">${d.tx_mbps.toFixed(2)} Mbps</td>
+      <td class="num"><b>${fmtGB(d.today_gb)}</b></td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="8">No Wi-Fi devices connected right now</td></tr>`;
+}
+
+/* ---------- live chart ---------- */
+const fmtMbps = v => v == null ? "-" : v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v.toFixed(3);
+
+/* ---------- line smoothing: weighted moving average for the drawn line (raw values stay in ds.raw for labels/tooltips) ---------- */
+const SMOOTH_WIN = 5;                                          // samples; raise for a calmer line (1 = off)
+function smoothSeries(arr, w = SMOOTH_WIN) {
+  if (w <= 1) return arr.slice();
+  const h = (w - 1) / 2;
+  return arr.map((v, i) => {
+    if (v == null) return null;
+    let s = 0, ws = 0;
+    for (let k = -h; k <= h; k++) {
+      const x = arr[i + k]; if (x == null) continue;
+      const wt = h + 1 - Math.abs(k); s += x * wt; ws += wt;
+    }
+    return s / ws;
+  });
+}
+const SMOOTH_LINE = { tension: 0, cubicInterpolationMode: "monotone" };
+
+// Prints the speed on the graph: every device's name + current Mbps at the end of its line (labels are
+// spread apart so they never overlap). With the checkbox on, also a ▲ marker at each device's highest point.
+const liveLabels = {
+  id: "liveLabels",
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx, area = chart.chartArea, all = document.getElementById("liveNums").checked, items = [];
+    ctx.save(); ctx.font = "600 11px system-ui, sans-serif";
+    chart.data.datasets.forEach((ds, di) => {
+      if (!chart.isDatasetVisible(di)) return;
+      const pts = chart.getDatasetMeta(di).data, vals = ds.raw || ds.data;
+      let li = vals.length - 1;
+      while (li >= 0 && vals[li] == null) li--;
+      if (li < 0) return;
+      if (all) {
+        ctx.fillStyle = ds.borderColor; ctx.textAlign = "center";
+        const put = (i, text) => ctx.fillText(text, Math.min(Math.max(pts[i].x, area.left + 28), area.right - 28), Math.max(pts[i].y - 7, area.top + 10));
+        let peak = li;
+        vals.forEach((v, i) => { if (v != null && v > vals[peak]) peak = i; });
+        if (vals[peak] >= 0.05 && Math.abs(peak - li) > 2) put(peak, "▲ " + fmtMbps(vals[peak]));
+      }
+      const tail = `  ${fmtMbps(vals[li])} Mbps`, room = chart.width - area.right - 16;
+      let name = ds.label;
+      while (name.length > 3 && ctx.measureText(name + tail).width > room) name = name.slice(0, -2).trimEnd() + "…";
+      items.push({ x: pts[li].x, y: Math.min(Math.max(pts[li].y, area.top), area.bottom), color: ds.borderColor, text: name + tail });
+    });
+    items.sort((a, b) => a.y - b.y);
+    const gap = 15;
+    items.forEach((it, k) => { it.ly = k ? Math.max(it.y, items[k - 1].ly + gap) : it.y; });
+    for (let k = items.length - 1; k >= 0; k--) {
+      const limit = k === items.length - 1 ? area.bottom : items[k + 1].ly - gap;
+      if (items[k].ly > limit) items[k].ly = limit;
+    }
+    ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    items.forEach(it => {
+      ctx.strokeStyle = it.color; ctx.globalAlpha = .45; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(it.x, it.y); ctx.lineTo(area.right + 6, it.ly); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.fillStyle = it.color; ctx.fillText(it.text, area.right + 10, it.ly);
+    });
+    ctx.restore();
+  }
+};
+const liveChart = new Chart(document.getElementById("liveChart"), {
+  type: "line", data: { labels: [], datasets: [] },
+  plugins: [liveLabels],
+  options: { maintainAspectRatio: false, animation: false, layout: { padding: { top: 16, right: 215 } }, interaction: { mode: "nearest", intersect: false },   // hover picks the closest line and marks its point
+             plugins: { tooltip: { displayColors: true, callbacks: { label: c => `${c.dataset.label}: ${fmtMbps((c.dataset.raw || [])[c.dataIndex] ?? c.parsed.y)} Mbps` } } },
+             elements: { point: { radius: 0, hoverRadius: 6, hoverBorderWidth: 2, hoverBorderColor: "#fff" } },
+             scales: { y: { beginAtZero: true, title: { display: true, text: "Mbps" } }, x: { ticks: { maxTicksLimit: 8 } } } }
+});
+// One busy device flattens everyone else on a linear axis. Logarithmic shows every device at its own order of magnitude;
+// Zoom keeps a linear axis but cuts it just above the typical (90th percentile) value so the quiet devices fill the chart.
+function applyLiveScale(sets) {                       // sets = plain dataset objects, prepared BEFORE they are handed to Chart.js
+  const mode = document.getElementById("liveScale").value, y = liveChart.options.scales.y, note = document.getElementById("liveScaleNote");
+  note.textContent = "";
+  if (mode === "log") {
+    sets.forEach(s => { s.raw = s.data.slice(); s.data = s.data.map(v => v == null ? null : Math.max(v, 0.001)); });       // log axis cannot draw 0; labels and tooltips keep the real value
+    y.type = "logarithmic"; y.min = 0.001; y.max = undefined; y.beginAtZero = false;
+    y.ticks.callback = v => { const l = Math.log10(v); return Math.abs(l - Math.round(l)) < 1e-9 ? +v.toPrecision(3) : ""; };
+    note.textContent = "Logarithmic scale: each gridline is 10× the one below, so very quiet and very busy devices fit on the same chart. Hover for exact values.";
+  } else {
+    y.type = "linear"; y.min = 0; y.beginAtZero = true; y.ticks.callback = undefined; y.max = undefined;
+    if (mode === "zoom") {
+      const peak = s => Math.max(0, ...s.data.filter(v => v != null)), peaks = sets.map(peak).sort((a, b) => b - a);
+      if (peaks.length > 1 && peaks[0] > peaks[1] * 1.5) {            // the busiest device dwarfs the next one: cut the axis just above the runner-up
+        const cap = Math.max(0.05, +(peaks[1] * 1.25).toPrecision(2));
+        const cut = sets.filter(s => peak(s) > cap).map(s => `${s.label} (peak ${fmtMbps(peak(s))} Mbps)`);
+        y.max = cap; y.ticks.callback = v => +v.toPrecision(3); note.textContent = "Top of the chart is cut off to show the quiet devices. Cut off: " + cut.join(", ") + ". Switch to Linear to see them in full.";
+      }
+    }
+  }
+}
+function renderLive() {
+  const key = document.getElementById("liveDir").value;
+  document.getElementById("liveTitle").textContent = `(Mbps, last ${liveMinutes()} minutes)`;
+  liveChart.data.labels = LIVE.ts.map(fmtTime);
+  const sets = shown().filter(d => LIVE.devices[d.mac]).map(d => ({
+    label: d.name, data: LIVE.devices[d.mac][key], borderColor: colorOf(d), backgroundColor: colorOf(d),
+    borderWidth: 2, tension: .25, spanGaps: false }));
+  applyLiveScale(sets);
+  liveChart.data.datasets = sets;
+  liveChart.update("none");
+}
+document.getElementById("liveDir").onchange = renderLive;
+document.getElementById("liveScale").onchange = renderLive;
+async function liveReload() {
+  const c = document.getElementById("liveWin").value === "custom";
+  document.getElementById("liveCustom").hidden = document.getElementById("liveCustomUnit").hidden = !c;
+  try { await loadLive(); renderLive(); } catch (e) { console.error(e); }
+}
+document.getElementById("liveWin").onchange = liveReload;
+document.getElementById("liveCustom").onchange = liveReload;
+document.getElementById("liveNums").onchange = () => liveChart.update("none");
+
+/* ---------- weekly stacked chart, day totals on top ---------- */
+const dayVal = (mac, i) => (WEEK.devices[mac] || [])[i] || 0;
+const barTotals = {
+  id: "barTotals",
+  afterDatasetsDraw(chart) {
+    if (!chart.data.datasets.length) return;
+    const ctx = chart.ctx, meta = chart.getDatasetMeta(0);
+    ctx.save(); ctx.font = "600 13px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = css("--text");
+    WEEK.days.forEach((day, i) => {
+      if (!meta.data[i] || day.future) return;
+      const total = shown().reduce((a, d) => a + dayVal(d.mac, i), 0);
+      ctx.fillText(fmtGB(total), meta.data[i].x, chart.scales.y.getPixelForValue(total) - 6);
+    });
+    ctx.restore();
+  }
+};
+const weekChart = new Chart(document.getElementById("weekChart"), {
+  type: "bar", data: { labels: [], datasets: [] },
+  options: { maintainAspectRatio: false, layout: { padding: { top: 22 } },
+    interaction: { mode: "index", intersect: false },
+    plugins: { legend: { position: "bottom" },
+      tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
+                              footer: it => "Total: " + fmtGB(it.reduce((a, c) => a + c.parsed.y, 0)) } } },
+    scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } } },
+  plugins: [barTotals]
+});
+function renderWeek() {
+  weekChart.data.labels = WEEK.days.map(d => `${d.weekday} ${d.date.slice(5)}`);
+  weekChart.data.datasets = shown().map(d => ({
+    label: d.name, backgroundColor: colorOf(d), data: WEEK.days.map((_, i) => dayVal(d.mac, i)) }));
+  weekChart.update();
+}
+
+/* ---------- one day, hour by hour ---------- */
+const pointValues = {
+  id: "pointValues",
+  afterDatasetsDraw(chart) {
+    if (!document.getElementById("showNums").checked) return;
+    const ctx = chart.ctx; ctx.save(); ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center";
+    chart.data.datasets.forEach((ds, di) => {
+      ctx.fillStyle = ds.borderColor;
+      chart.getDatasetMeta(di).data.forEach((pt, i) => { const v = ds.data[i]; if (v) ctx.fillText(fmtMB(v), pt.x, pt.y - 8); });
+    });
+    ctx.restore();
+  }
+};
+const hours = [...Array(24).keys()].map(h => pad(h) + ":00");
+const hourChart = new Chart(document.getElementById("hourChart"), {
+  type: "line", data: { labels: hours, datasets: [] },
+  options: { maintainAspectRatio: false, layout: { padding: { top: 18 } },
+    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMB(c.parsed.y)}` } } },
+    scales: { y: { beginAtZero: true, title: { display: true, text: "MB per hour" } } } },
+  plugins: [pointValues]
+});
+/* ---------- chart style for the hourly chart: line / rounded bars / 24-hour round chart / donut (choice is remembered in this browser) ---------- */
+const HOUR_STACK = true;                       // true: bars stack (one segment per device); false: bars sit side by side (one per day)
+let hourStyle = "line", hourRound = null, hourRoundKind = "";
+try { hourStyle = localStorage.getItem("mtHourStyle") || "line"; } catch (e) {}
+document.getElementById("hourStyle").value = hourStyle = ["line", "bars", "clock", "donut"].includes(hourStyle) ? hourStyle : "line";
+// hovering a donut slice: it pops out, the others fade, and its name + amount is printed in the middle
+function donutHover(e, els, chart) {
+  const ds = chart.data.datasets[0], base = ds.baseColors || [], i = els.length ? els[0].index : -1, hex = /^#[0-9a-f]{6}$/i;
+  chart.canvas.style.cursor = i < 0 ? "default" : "pointer";
+  const want = base.map((c, k) => i < 0 || k === i || !hex.test(c) ? c : c + "55");
+  if (ds.backgroundColor.join() !== want.join()) { ds.backgroundColor = want; chart.update("none"); }
+  const c = document.getElementById("hourCenter");
+  c.innerHTML = i < 0 ? c.dataset.total || "" :
+    `<b style="font-size:1.5rem;color:${base[i]}">${fmtMB(ds.data[i])}</b><b>${esc(String(chart.data.labels[i]))}</b><span class="sub">${(ds.data[i] / (ds.data.reduce((a, v) => a + v, 0) || 1) * 100).toFixed(1)}%</span>`;
+}
+function applyHourStyle() {
+  const style = hourStyle, round = style === "clock" || style === "donut", sets = hourChart.data.datasets;
+  document.getElementById("hourBox").hidden = round;
+  document.getElementById("hourRoundBox").hidden = !round;
+  for (const id of ["hzNav", "hzRange"]) { const e = document.getElementById(id); if (e) e.hidden = round; }
+  const zc = document.getElementById("hzPanL"); if (zc) zc.parentElement.hidden = round;          // zoom buttons only make sense on the bar/line views
+  if (!round) {
+    const bars = style === "bars";
+    if (bars) sets.forEach(ds => { ds.type = "bar"; ds.borderRadius = 6; ds.borderSkipped = false; ds.backgroundColor = ds.borderColor; ds.borderWidth = 0; delete ds.borderDash; });
+    const x = hourChart.options.scales.x = hourChart.options.scales.x || {}; x.offset = bars;
+    if (HOUR_STACK) { x.stacked = bars; hourChart.options.scales.y.stacked = bars; }
+    hourChart.update();
+    return;
+  }
+  const tot = hours.map((_, i) => sets.reduce((a, s) => a + (s.data[i] || 0), 0));
+  if (hourRound && hourRoundKind !== style) { hourRound.destroy(); hourRound = null; }
+  if (!hourRound) {
+    hourRoundKind = style;
+    hourRound = new Chart(document.getElementById("hourRound"), style === "clock" ? {
+      type: "polarArea", data: { labels: hours, datasets: [{ data: [], backgroundColor: [], borderColor: css("--card"), borderWidth: 1 }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${hours[c.dataIndex]}: ${fmtMB(c.parsed.r)}` } } },
+        scales: { r: { ticks: { display: false }, grid: { color: css("--border") }, angleLines: { display: false },
+          pointLabels: { display: true, centerPointLabels: true, font: { size: 11 }, callback: (l, i) => i % 3 ? "" : l.slice(0, 2) } } } }
+    } : {
+      type: "doughnut", data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 3, borderColor: css("--card"), borderRadius: 6, spacing: 2, hoverOffset: 14 }] },
+      options: { maintainAspectRatio: false, cutout: "68%", onHover: donutHover, plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.label}: ${fmtMB(c.parsed)}` } } } }
+    });
+  }
+  const ds = hourRound.data.datasets[0], center = document.getElementById("hourCenter");
+  if (style === "clock") {
+    const mx = Math.max(1, ...tot), acc = css("--accent");
+    ds.data = tot; ds.backgroundColor = tot.map(v => acc + Math.round((.25 + .75 * v / mx) * 255).toString(16).padStart(2, "0"));
+    center.innerHTML = "";
+  } else {
+    const per = sets.map(s => s.data.reduce((a, v) => a + (v || 0), 0));
+    hourRound.data.labels = sets.map(s => s.short || s.label);
+    ds.data = per; ds.baseColors = sets.map(s => s.borderColor); ds.backgroundColor = ds.baseColors.slice();
+    center.dataset.total = center.innerHTML = `<b style="font-size:1.4rem">${fmtMB(per.reduce((a, v) => a + v, 0))}</b><span class="sub">${"this day"}</span>`;
+  }
+  hourRound.update();
+}
+document.getElementById("hourStyle").onchange = e => {
+  hourStyle = e.target.value;
+  try { localStorage.setItem("mtHourStyle", hourStyle); } catch (err) {}
+  renderHour();
+};
+
+function renderHour() {
+  const dir = document.getElementById("hourDir").value;
+  const sum = a => a.reduce((x, y) => x + y, 0);
+  const rows = shown().map(d => {
+    const h = HOURLY.devices[d.mac] || { rx_mb: zeros(24), tx_mb: zeros(24) };
+    return { d, h };
+  });
+  hourChart.data.datasets = rows.map(({ d, h }) => ({
+    label: d.name, short: d.name, borderColor: colorOf(d), backgroundColor: colorOf(d), ...SMOOTH_LINE, pointRadius: 2, borderWidth: 2.5,
+    data: dir === "rx" ? h.rx_mb : dir === "tx" ? h.tx_mb : h.rx_mb.map((v, i) => +(v + h.tx_mb[i]).toFixed(2)) }));
+  applyHourStyle(); hzApply();
+
+  const card = (d, rx, tx, cls = "") => `
+    <div class="dev-card ${cls}" style="--c:${d ? colorOf(d) : "var(--muted)"}">
+      <div class="title">${d ? esc(d.name) : `All ${rows.length} selected devices`}</div>
+      <div class="ip">${d ? esc(d.ip) : "combined"}</div>
+      <div class="big">${fmtMB(rx + tx)}</div><div class="sub">download + upload</div>
+      <div class="row"><span>↓ Download</span><b>${fmtMB(rx)}</b></div>
+      <div class="row"><span>↑ Upload</span><b>${fmtMB(tx)}</b></div></div>`;
+  let html = rows.map(({ d, h }) => card(d, sum(h.rx_mb), sum(h.tx_mb))).join("");
+  if (rows.length > 1) html += card(null, sum(rows.map(r => sum(r.h.rx_mb))), sum(rows.map(r => sum(r.h.tx_mb))), "combined");
+  document.getElementById("daySummary").innerHTML = html;
+}
+daySel.onchange = async () => { selDate = daySel.value; try { await loadHourly(); } catch (e) { console.error(e); } renderHour(); };
+document.getElementById("hourDir").onchange = renderHour;
+document.getElementById("showNums").onchange = () => hourChart.update();
+
+/* zoom: overview strip with a draggable selection (same control as the Latency graph); totals below stay for the whole day */
+const HZ = { a: 0, b: 1 };                                       // visible part of the day, as fractions 0..1
+function hzApply() {
+  const x = hourChart.options.scales.x = hourChart.options.scales.x || {};
+  x.min = Math.floor(HZ.a * 24 + 1e-6); x.max = Math.max(x.min + 1, Math.ceil(HZ.b * 24 - 1e-6) - 1);
+  const s = document.getElementById("hzSel");
+  s.style.left = HZ.a * 100 + "%"; s.style.width = Math.max(0.5, (HZ.b - HZ.a) * 100) + "%";
+  const full = HZ.a <= 0 && HZ.b >= 1;
+  document.getElementById("hzRange").textContent = `${full ? "Showing" : "Zoomed"} ${pad(x.min)}:00 to ${pad(x.max + 1)}:00`;
+  hourChart.update(); hzOverview();
+}
+function hzOverview() {
+  const cv = document.getElementById("hzOv"), box = document.getElementById("hzNav"), dpr = window.devicePixelRatio || 1;
+  const W = box.clientWidth, H = 46; if (!W) return;
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const st = getComputedStyle(document.documentElement), tot = zeros(24);
+  hourChart.data.datasets.forEach(ds => ds.data.forEach((v, i) => tot[i] += v || 0));
+  const mx = Math.max(1, ...tot), bw = W / 24;
+  g.fillStyle = st.getPropertyValue("--border"); g.fillRect(0, H - 1, W, 1);
+  g.fillStyle = st.getPropertyValue("--muted"); g.globalAlpha = .55;
+  tot.forEach((v, i) => { const h = Math.max(2, v / mx * (H - 6)); g.fillRect(i * bw + 1, H - h, bw - 2, h); });
+  g.globalAlpha = 1;
+}
+function hzSet(a, b) {
+  const minW = 2 / 24;                                           // never narrower than two hours
+  if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
+  if (a < 0) { b -= a; a = 0; } if (b > 1) { a -= b - 1; b = 1; } a = Math.max(0, a);
+  HZ.a = a; HZ.b = b; hzApply();
+}
+(function hzControls() {
+  const nav = document.getElementById("hzNav"); let drag = null;
+  const pos = e => { const r = nav.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  nav.addEventListener("pointerdown", e => {
+    const x = pos(e), cls = e.target.classList, w = HZ.b - HZ.a;
+    const mode = cls.contains("l") ? "l" : cls.contains("r") ? "r" : x > HZ.a && x < HZ.b && w < 0.995 ? "move" : "jump";
+    if (mode === "jump") { const ww = w < 0.995 ? w : 0.25; hzSet(x - ww / 2, x + ww / 2); drag = { mode: "move", x0: x, a0: HZ.a, b0: HZ.b }; }
+    else drag = { mode, x0: x, a0: HZ.a, b0: HZ.b };
+    nav.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  nav.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = pos(e) - drag.x0;
+    if (drag.mode === "move") hzSet(drag.a0 + dx, drag.b0 + dx);
+    else if (drag.mode === "l") hzSet(Math.min(drag.a0 + dx, drag.b0 - .001), drag.b0);
+    else hzSet(drag.a0, Math.max(drag.b0 + dx, drag.a0 + .001));
+  });
+  const stop = () => { drag = null; };
+  nav.addEventListener("pointerup", stop); nav.addEventListener("pointercancel", stop);
+  const zoomBy = k => { const c = (HZ.a + HZ.b) / 2, w = (HZ.b - HZ.a) * k; hzSet(c - w / 2, c + w / 2); };
+  const pan = k => { const w = HZ.b - HZ.a; hzSet(HZ.a + k * w, HZ.b + k * w); };
+  document.getElementById("hzIn").onclick = () => zoomBy(0.5);
+  document.getElementById("hzOut").onclick = () => zoomBy(2);
+  document.getElementById("hzPanL").onclick = () => pan(-0.5);
+  document.getElementById("hzPanR").onclick = () => pan(0.5);
+  document.getElementById("hzReset").onclick = () => hzSet(0, 1);
+  document.getElementById("hourChart").addEventListener("wheel", e => {                // Ctrl + mouse wheel zooms around the pointer
+    if (!e.ctrlKey) return;
+    e.preventDefault(); const r = e.currentTarget.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const w = (HZ.b - HZ.a) * (e.deltaY < 0 ? 0.7 : 1.4), c = HZ.a + (HZ.b - HZ.a) * f; hzSet(c - w * f, c + w * (1 - f));
+  }, { passive: false });
+  window.addEventListener("resize", hzOverview);
+})();
+
+/* ---------- refresh ---------- */
+function renderCharts() { renderLive(); renderWeek(); renderHour(); }
+async function refreshFast() {            // every 5 s: who is connected, live speed
+  try { await Promise.all([loadDevices(), loadLive()]); } catch (e) { console.error(e); return; }
+  renderTiles(); renderChips(); renderTable(); renderLive();
+}
+async function refreshSlow() {            // every 60 s: totals
+  try { await Promise.all([loadWeek(), loadHourly()]); } catch (e) { console.error(e); return; }
+  renderTiles(); renderWeek(); renderHour();
+}
+
+(async () => {
+  try {
+    const info = await getJSON("/api/info");
+    document.getElementById("info").textContent = `${info.router} · Wi-Fi clients · sampling every ${info.wifi_poll_seconds}s`;
+  } catch (e) { console.error(e); }
+  try { await Promise.all([loadDevices(), loadWeek(), loadLive()]); await loadHourly(); } catch (e) { console.error(e); }
+  renderTiles(); renderChips(); renderTable(); renderCharts();
+  document.getElementById("weekView").onchange = async () => {
+    try { localStorage.setItem("mtWeekView", document.getElementById("weekView").value); } catch (e) {}
+    await refreshSlow();
+  };
+  setInterval(refreshFast, 5000);
+  setInterval(refreshSlow, 60000);
+})();
+</script>
+<script>
+/* ---------- extras: top talkers, signal history, known devices ---------- */
+const fmtDur = s => { s = Math.round(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
+const fmtDT = ts => ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: TZ }) : "-";
+let topPeriod = "today";
+async function refreshTop() {
+  try {
+    const r = await getJSON("/api/devices/top?period=" + topPeriod);
+    document.getElementById("topTotal").textContent = r.total_gb ? "Total: " + fmtGB(r.total_gb) : "";
+    document.getElementById("topRows").innerHTML = r.devices.length ? r.devices.map((d, i) => `<tr style="--c:${PALETTE[d.color_index % 10]}">
+      <td>${i + 1}</td><td><span class="dev"><span class="dot"></span>${esc(d.name)}</span><div class="mac">${esc(d.ip)}</div></td>
+      <td class="num">${fmtGB(d.rx_gb)}</td><td class="num">${fmtGB(d.tx_gb)}</td><td class="num"><b>${fmtGB(d.total_gb)}</b></td>
+      <td><div class="share"><div class="bar"><i style="width:${d.share}%"></i></div><span>${d.share.toFixed(0)}%</span></div></td></tr>`).join("")
+      : '<tr class="empty-row"><td colspan="6">No data for this period yet</td></tr>';
+  } catch (e) { console.error(e); }
+}
+document.getElementById("topTabs").onclick = e => {
+  const p = e.target.dataset.p; if (!p) return;
+  topPeriod = p; document.querySelectorAll("#topTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshTop();
+};
+
+// Writes each device's name and latest signal at the end of its line (spread apart so they never overlap)
+const sigLabels = {
+  id: "sigLabels",
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx, area = chart.chartArea, items = [];
+    chart.data.datasets.forEach((ds, di) => {
+      if (!chart.isDatasetVisible(di)) return;
+      let i = ds.data.length - 1;
+      while (i >= 0 && ds.data[i] == null) i--;
+      if (i < 0) return;
+      const pt = chart.getDatasetMeta(di).data[i];
+      ctx.save(); ctx.font = "600 11px system-ui, sans-serif";
+      const tail = `  ${ds.data[i]} dBm`, room = chart.width - area.right - 16;       // shorten the name until the label fits
+      let name = ds.label;
+      while (name.length > 3 && ctx.measureText(name + tail).width > room) name = name.slice(0, -2).trimEnd() + "…";
+      ctx.restore();
+      items.push({ x: pt.x, y: pt.y, color: ds.borderColor, text: name + tail });
+    });
+    items.sort((a, b) => a.y - b.y);
+    const gap = 15;
+    items.forEach((it, k) => { it.ly = k ? Math.max(it.y, items[k - 1].ly + gap) : it.y; });
+    for (let k = items.length - 1; k >= 0; k--) {                     // if the stack runs off the bottom, push it back up
+      const limit = k === items.length - 1 ? area.bottom : items[k + 1].ly - gap;
+      if (items[k].ly > limit) items[k].ly = limit;
+    }
+    ctx.save(); ctx.font = "600 11px system-ui, sans-serif"; ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    items.forEach(it => {
+      ctx.strokeStyle = it.color; ctx.globalAlpha = .45; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(it.x, it.y); ctx.lineTo(area.right + 6, it.ly); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.fillStyle = it.color; ctx.fillText(it.text, area.right + 10, it.ly);
+    });
+    ctx.restore();
+  }
+};
+const SIG_POINTS = ["circle", "rect", "triangle", "rectRot", "star", "crossRot"];     // a different marker per device as well
+const sigChart = new Chart(document.getElementById("sigChart"), {
+  type: "line", data: { labels: [], datasets: [] },
+  plugins: [sigLabels],
+  options: { maintainAspectRatio: false, layout: { padding: { right: 200 } }, interaction: { mode: "index", intersect: false },
+    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y} dBm` } } },
+    scales: { y: { suggestedMin: -90, suggestedMax: -30, title: { display: true, text: "dBm" } } } }
+});
+async function refreshSignal() {
+  try {
+    const r = await getJSON("/api/devices/signal?hours=24");
+    sigChart.data.labels = r.ts.map(t => pad(hourOf(t)) + ":00");
+    sigChart.data.datasets = Object.entries(r.devices).filter(([mac]) => visible.has(mac) || !seen.has(mac)).map(([mac, d], n) => ({
+      label: d.name, data: d.dbm, borderColor: PALETTE[d.color_index % 10], backgroundColor: PALETTE[d.color_index % 10],
+      ...SMOOTH_LINE, pointRadius: 3.5, pointStyle: SIG_POINTS[n % SIG_POINTS.length], borderWidth: 2, spanGaps: true }));
+    sigChart.update();
+  } catch (e) { console.error(e); }
+}
+
+async function refreshKnown() {
+  try {
+    const list = await getJSON("/api/devices/known");
+    document.getElementById("knownRows").innerHTML = list.length ? list.map(d => `<tr style="--c:${PALETTE[d.color_index % 10]}">
+      <td><span class="dev"><span class="dot"></span>${esc(d.name)}</span>${d.is_new ? '<span class="badge">NEW</span>' : ""}<div class="mac">${esc(d.mac)}</div></td>
+      <td>${esc(d.ip)}</td><td>${fmtDT(d.first_seen)}</td><td>${d.online ? '<span class="badge" style="background:var(--ok)">online</span>' : fmtDT(d.last_seen)}</td>
+      <td class="num">${fmtDur(d.online_secs)}</td><td>${d.online ? "Connected" : "Offline"}</td></tr>`).join("")
+      : '<tr class="empty-row"><td colspan="6">No devices recorded yet</td></tr>';
+  } catch (e) { console.error(e); }
+}
+
+function meter(used, lim, pct) {
+  if (!lim) return `<span class="sub">${fmtGB(used)} · unlimited</span>`;
+  return `${fmtGB(used)} of ${lim} GB (${Math.round(pct)}%)<div class="mini-meter"><i class="${pct >= 100 ? "hot" : pct >= 80 ? "mid" : ""}" style="width:${Math.min(100, pct)}%"></i></div>`;
+}
+function renderLimits() {
+  const rows = DEVICES.filter(d => d.limit_status !== "unlimited" || d.unusual);
+  document.getElementById("limitRows").innerHTML = rows.length ? rows.map(d => `<tr class="${d.limit_status === "over" ? "over-row" : d.unusual ? "unusual-row" : ""}" style="--c:${PALETTE[d.color_index % 10]}">
+    <td><span class="dev"><span class="dot"></span>${esc(d.name)}</span></td>
+    <td>${meter(d.today_gb, d.limit_day_gb, d.day_pct)}</td><td>${meter(d.month_gb, d.limit_month_gb, d.month_pct)}</td>
+    <td>${d.limit_status === "over" ? '<span class="badge warn">OVER LIMIT</span>' : d.limit_status === "warn" ? '<span class="badge amber">NEAR LIMIT</span>' : ""}
+        ${d.unusual ? `<span class="badge amber">UNUSUAL</span> <span class="sub">${d.unusual.last_hour_mb} MB in the last hour (usually ${d.unusual.usual_mb} MB)</span>` : ""}
+        ${d.limit_status === "ok" && !d.unusual ? '<span class="sub">OK</span>' : ""}</td></tr>`).join("")
+    : '<tr class="empty-row"><td colspan="4">No limits set and nothing unusual</td></tr>';
+}
+renderLimits(); setInterval(renderLimits, 5000);
+
+
+
+/* ---------- top sites & apps by user (all devices in one view) ---------- */
+const fmtB = b => fmtMB(b / 1e6);
+let nfuBy = "site", NFU_IPS = [], nfuRows = () => "";
+const nfuOpen = new Set();                         // cards whose "+ N more" list is expanded (kept across refreshes)
+const nfuMore = (key, v) => !v.more ? "" : `<div class="nfu-extra" ${nfuOpen.has(key) ? "" : "hidden"}>${nfuRows(v.extra)}</div>
+  <button type="button" class="nfu-more" data-k="${esc(key)}" aria-expanded="${nfuOpen.has(key)}">${nfuOpen.has(key) ? "Show less"
+    : "+ " + v.more + " more"}</button>${nfuOpen.has(key) && v.more > v.extra.length ? `<div class="sub">${v.more - v.extra.length} more not shown</div>` : ""}`;
+const IP_LABEL = /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f]*:[0-9a-f:]+$/i;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* look up the owner of many IPs in one go (3 at a time); the server saves each result, then the lists refresh */
+async function lookupOwners(ips, btn) {
+  const todo = [...new Set(ips)], label = btn.textContent;
+  if (!todo.length) { btn.textContent = "Nothing to look up"; setTimeout(() => btn.textContent = label, 2500); return; }
+  btn.disabled = true; let done = 0, failed = 0;
+  const show = () => btn.textContent = `Looking up ${done} / ${todo.length}…`; show();
+  const one = async ip => {
+    let ok = false;
+    for (let t = 0; t < 4 && !ok; t++) {
+      try {
+        const r = await fetch("/api/netflow/owner?ip=" + encodeURIComponent(ip));
+        if (r.status === 429) { await sleep(8000); continue; }          // server limit reached: wait and retry
+        ok = r.ok; break;
+      } catch (e) { break; }
+    }
+    if (!ok) failed++;
+    done++; show();
+  };
+  const queue = todo.slice();
+  await Promise.all([0, 1, 2].map(async () => { while (queue.length) await one(queue.shift()); }));
+  btn.disabled = false; btn.textContent = failed ? `${label} (${failed} failed)` : label;
+  refreshNf(); refreshNfu();
+}
+async function refreshNfu() {
+  try {
+    const q = new URLSearchParams({ days: document.getElementById("nfuDays").value, dir: document.getElementById("nfuDir").value,
+      limit: document.getElementById("nfuLimit").value, by: nfuBy });
+    const [r, st] = await Promise.all([getJSON("/api/netflow/by-device?" + q), getJSON("/api/netflow/status")]);
+    document.getElementById("nfuNote").textContent = !st.enabled ? "NetFlow is off. Turn it on in Settings to see sites and apps."
+      : !st.packets ? "NetFlow is on but the router has not sent anything yet. See the setup steps in Settings." : "";
+    nfuRows = i => i.map(x => `<div class="nfu-row"><span class="nfu-lbl" title="${esc(x.label)}">${esc(x.label)}</span><span class="nfu-val">${fmtB(x.rx + x.tx)}</span>
+        <div class="bar"><i style="width:${x.share}%"></i></div></div>`).join("");
+    const all = r.everyone ? `<div class="nfu-card nfu-all" style="--c:var(--accent)">
+      <div class="nfu-head"><span class="dev"><span class="dot"></span>Top Sites &amp; Apps</span><b>${fmtB(r.everyone.rx + r.everyone.tx)}</b></div>
+      <div class="mac">All ${r.devices.length} users together</div>${nfuRows(r.everyone.items)}${nfuMore("all", r.everyone)}</div>` : "";
+    NFU_IPS = [...r.devices, ...(r.everyone ? [r.everyone] : [])].flatMap(v => [...v.items, ...(v.extra || [])].map(i => i.label)).filter(l => IP_LABEL.test(l));
+    document.getElementById("nfuGrid").innerHTML = r.devices.length ? all + r.devices.map(v => `<div class="nfu-card" style="--c:${PALETTE[v.color_index % 10]}">
+      <div class="nfu-head"><span class="dev"><span class="dot"></span>${esc(v.name)}</span><b>${fmtB(v.rx + v.tx)}</b></div>
+      <div class="mac">${esc(v.ip)}</div>
+      ${nfuRows(v.items)}${nfuMore(v.mac, v)}</div>`).join("")
+      : '<div class="sub">No site data for this period yet</div>';
+  } catch (e) { console.error(e); }
+}
+document.getElementById("nfuTabs").onclick = e => {
+  const by = e.target.dataset.by; if (!by) return;
+  nfuBy = by; document.querySelectorAll("#nfuTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshNfu();
+};
+document.getElementById("nfuGrid").onclick = e => {
+  const b = e.target.closest("button.nfu-more"); if (!b) return;
+  const k = b.dataset.k, open = !nfuOpen.has(k);
+  open ? nfuOpen.add(k) : nfuOpen.delete(k);
+  refreshNfu();
+};
+document.getElementById("nfuOwnAll").onclick = e => lookupOwners(NFU_IPS, e.currentTarget);
+document.getElementById("nfOwnAll").onclick = e =>
+  lookupOwners([...document.querySelectorAll("#nfRows button.own")].map(b => b.dataset.ip), e.currentTarget);
+for (const id of ["nfuDays", "nfuDir", "nfuLimit"]) document.getElementById(id).onchange = refreshNfu;
+refreshNfu(); setInterval(refreshNfu, 30000);
+
+/* ---------- top sites & apps (NetFlow) ---------- */
+let nfBy = "site";
+async function refreshNf() {
+  try {
+    const q = new URLSearchParams({ mac: document.getElementById("nfDev").value, days: document.getElementById("nfDays").value,
+      dir: document.getElementById("nfDir").value, by: nfBy });
+    const [r, st] = await Promise.all([getJSON("/api/netflow/top?" + q), getJSON("/api/netflow/status")]);
+    document.getElementById("nfHead").textContent = nfBy === "site" ? "Site / app" : "Service";
+    document.getElementById("nfTotal").textContent = r.total_rx + r.total_tx ? "Total: " + fmtB(r.total_rx + r.total_tx) : "";
+    document.getElementById("nfNote").textContent = !st.enabled ? "NetFlow is off. Turn it on in Settings to see sites and apps."
+      : !st.packets ? "NetFlow is on but the router has not sent anything yet. See the setup steps in Settings."
+      : r.named_pct != null && r.named_pct < 60 ? `Only ${r.named_pct}% of this traffic could be matched to a name; the rest shows as IP addresses.` : "";
+    document.getElementById("nfRows").innerHTML = r.items.length ? r.items.map((i, n) => `<tr style="--c:var(--accent)">
+      <td>${n + 1}</td><td><b>${esc(i.label)}</b></td><td class="num">${fmtB(i.rx)}</td><td class="num">${fmtB(i.tx)}</td>
+      <td><div class="share"><div class="bar"><i style="width:${i.share}%"></i></div><span>${i.share.toFixed(0)}%</span></div></td>
+      <td class="sub">${esc(i.related.join(", "))}${i.ips.map(p => `<div class="nfip"><span class="mac">${p.name ? esc(p.name) + " · " : ""}${esc(p.ip)}</span>
+        ${p.owner ? `<span class="ownres"> · owner <b>${esc(p.owner)}</b></span>`
+          : `<button type="button" class="own" data-ip="${esc(p.ip)}" title="Look up who owns this address">Owner</button><span class="ownres"></span>`}</div>`).join("")}</td></tr>`).join("")
+      : '<tr class="empty-row"><td colspan="6">No site data for this period yet</td></tr>';
+  } catch (e) { console.error(e); }
+}
+async function fillNfDevices() {
+  try {
+    const sel = document.getElementById("nfDev"), keep = sel.value, list = await getJSON("/api/devices/known");
+    sel.innerHTML = '<option value="">All devices</option>' + list.map(x => `<option value="${esc(x.mac)}">${esc(x.name)}</option>`).join("");
+    sel.value = keep;
+  } catch (e) { console.error(e); }
+}
+document.getElementById("nfRows").onclick = async e => {
+  const b = e.target.closest("button.own"); if (!b) return;
+  const out = b.nextElementSibling; b.disabled = true; out.textContent = " looking up…";
+  try {
+    const r = await fetch("/api/netflow/owner?ip=" + encodeURIComponent(b.dataset.ip)), j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    out.innerHTML = ` <b>${esc(j.holder || "unknown")}</b>` + (j.network && j.network !== j.holder ? ` · network ${esc(j.network)}` : "")
+      + (j.range ? ` · ${esc(j.range)}` : "") + (j.country ? ` · ${esc(j.country)}` : "");
+    b.hidden = true; refreshNf(); refreshNfu();                       // the list now shows this holder next to the IP
+  } catch (err) { out.textContent = " " + err.message; b.disabled = false; }
+};
+document.getElementById("nfTabs").onclick = e => {
+  const by = e.target.dataset.by; if (!by) return;
+  nfBy = by; document.querySelectorAll("#nfTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshNf();
+};
+for (const id of ["nfDev", "nfDays", "nfDir"]) document.getElementById(id).onchange = refreshNf;
+fillNfDevices().then(refreshNf); setInterval(refreshNf, 30000); setInterval(fillNfDevices, 120000);
+
+refreshTop(); refreshSignal(); refreshKnown();
+setInterval(refreshTop, 30000); setInterval(refreshSignal, 120000); setInterval(refreshKnown, 30000);
+</script>
+<script src="/common.js"></script>
+</body>
+</html>

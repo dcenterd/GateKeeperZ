@@ -1,0 +1,527 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings · GATEKEEPERZ</title>
+<link rel="stylesheet" href="/style.css">
+<script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="/tz.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <nav>
+    <a href="/">WAN usage</a>
+    <a href="/devices">Wi-Fi devices</a>
+    <a href="/history">History</a>
+    <a href="/database">Database</a>
+    <a href="/settings" class="active">Settings</a>
+  </nav>
+  <span class="sub" id="info"></span>
+  <span id="authlink"></span>
+</header>
+
+<div class="alert warn" id="defaultWarn" hidden>You are still using the default password. Change it below.</div>
+
+<main>
+  <div class="grid2">
+    <section class="card">
+      <h2>Account</h2>
+      <div class="sub">Changing the password logs out all other sessions.</div>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="field"><label>User name</label><input type="text" id="accUser" autocomplete="username"></div>
+        <div class="field"><label>Current password</label><input type="password" id="accCur" autocomplete="current-password"></div>
+        <div class="field"><label>New password (min. 6 characters, leave empty to keep)</label><input type="password" id="accNew" autocomplete="new-password"></div>
+      </div>
+      <div class="controls"><button class="primary" id="accSave">Save account</button></div>
+      <div id="accMsg"></div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>Data plan &amp; retention</h2>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="field"><label>Monthly data cap in GB (0 = no cap)</label><input type="number" data-key="cap_gb" min="0" step="1"></div>
+        <div class="field"><label>Week starts on</label>
+          <select data-key="week_start">
+            <option value="5">Saturday</option><option value="6">Sunday</option><option value="0">Monday</option>
+            <option value="1">Tuesday</option><option value="2">Wednesday</option><option value="3">Thursday</option><option value="4">Friday</option>
+          </select></div>
+        <div class="field"><label>Billing cycle starts on day (1–28)</label><input type="number" data-key="cycle_day" min="1" max="28"></div>
+        <div class="field"><label>Auto-delete data older than N months (0 = keep, see MT_HISTORY_DAYS)</label><input type="number" data-key="keep_months" min="0" max="120"></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button></div><div data-msg></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card" data-card>
+      <h2>Telegram</h2>
+      <div class="sub">Alerts and the daily report are sent to your Telegram chat. Create a bot with <b>@BotFather</b> (send /newbot) to get the token,
+        then send any message to your bot and open <code>api.telegram.org/bot&lt;token&gt;/getUpdates</code> to read your chat ID.</div>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="field"><label>Bot token <span id="tokNote" class="sub"></span></label><input type="password" data-key="tg_token" autocomplete="off" placeholder="123456:ABC-DEF…"></div>
+        <div class="field"><label>Chat ID</label><input type="text" data-key="tg_chat" placeholder="e.g. 123456789"></div>
+        <label class="inline"><input type="checkbox" data-key="tg_cmds"> Answer commands sent to the bot (<b>report</b>, <b>report yesterday</b>, <b>report 2026-11-15</b>, <b>help</b>) — only from this chat</label>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button><button id="tgTest">Send test message</button></div><div data-msg></div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>Daily report</h2>
+      <div class="sub">A summary of the day's usage, top devices, limits, latency, outages and router health, sent once a day.
+        Times before 06:00 report the previous day.</div>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <label class="inline"><input type="checkbox" data-key="report_on"> Send the report every day</label>
+        <div class="field"><label>Time (24 h, server clock)</label><input type="time" data-key="report_time" style="width:auto"></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button><button id="tgReport">Send today's report now</button></div><div data-msg></div>
+    </section>
+  </div>
+
+  <div class="grid2">
+    <section class="card" data-card>
+      <h2>Alerts <span class="sub">(sent to Telegram)</span></h2>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <label class="inline"><input type="checkbox" data-key="a_router"> Router unreachable / back online</label>
+        <label class="inline"><input type="checkbox" data-key="a_newdev"> New device joins the network</label>
+        <label class="inline"><input type="checkbox" data-key="a_cap"> Data cap at 80% and 100%</label>
+        <label class="inline"><input type="checkbox" data-key="a_limits"> Device limits reached (80% and 100%)</label>
+        <label class="inline"><input type="checkbox" data-key="a_unusual"> Unusual device activity</label>
+        <label class="inline"><input type="checkbox" data-key="a_health"> Router CPU / temperature high</label>
+        <label class="inline"><input type="checkbox" data-key="a_latency"> Ping target down / internet slow</label>
+        <label class="inline"><input type="checkbox" data-key="a_dns"> DNS server not answering / slow</label>
+        <label class="inline"><input type="checkbox" data-key="a_disk"> Disk (/opt) getting full</label>
+        <label class="inline"><input type="checkbox" data-key="a_iface"> Monitored interface / tunnel goes down or up</label>
+      </div>
+      <div class="form-grid">
+        <div class="field"><label>Interface still down: remind me every N min (0 = no reminders)</label><input type="number" data-key="if_remind_min" min="0" max="1440"></div>
+        <div class="field"><label>Disk alert level (% of /opt used; a second alert at 95%)</label><input type="number" data-key="disk_warn_pct" min="50" max="99"></div>
+        <div class="field"><label>CPU alert level (%)</label><input type="number" data-key="cpu_high" min="10" max="100"></div>
+        <div class="field"><label>Temperature alert level (°C)</label><input type="number" data-key="temp_high" min="30" max="120"></div>
+        <div class="field"><label>Unusual activity: ignore below (MB per hour)</label><input type="number" data-key="unusual_min_mb" min="10"></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button></div><div data-msg></div>
+    </section>
+
+    <section class="card">
+      <h2>Appearance</h2>
+      <div class="sub">Colour theme for all pages. Saved in this browser only, so each person or device can pick their own. "Automatic" follows the device's light / dark setting.</div>
+      <div class="field" style="max-width:260px"><label for="modeSel">Mode</label>
+        <select id="modeSel"><option value="">Automatic (follow device)</option><option value="classic">Light</option><option value="graphite">Dark</option><option value="other" disabled hidden>Other theme</option></select></div>
+      <div id="themeGrid" class="theme-grid" role="group" aria-label="Theme"></div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>Display time zone</h2>
+      <div class="sub">Time zone used for every time and chart label on all pages, for everyone. Only a logged-in user can change it. Daily and monthly totals, hourly charts, reports and alerts use the same zone. If you pick the option for each viewer's own computer, labels follow each viewer, but day boundaries and totals use the server's zone.</div>
+      <div class="field" style="max-width:320px"><label for="tzSel">Show times in</label>
+        <select id="tzSel" data-key="display_tz"></select></div>
+      <div class="controls"><button class="primary" data-save>Save</button></div><div data-msg></div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>Access control</h2>
+      <div class="sub">Only these addresses can open the dashboard and this page. Separate entries with commas, spaces or new lines. Accepts single IPs (192.168.1.20), ranges in CIDR form (192.168.1.0/24) and from-to ranges (192.168.1.10-192.168.1.50). Leave empty to allow everyone. This server itself (127.0.0.1) is always allowed, and you cannot save a list that excludes your own address.</div>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="field"><label>Allowed IP addresses / ranges</label><textarea data-key="allowed_ips" rows="4" placeholder="192.168.88.0/24, 10.0.0.5" style="width:100%"></textarea></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button></div><div data-msg></div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>NetFlow <span class="sub">(top sites and apps per device)</span></h2>
+      <div class="sub">The router sends a summary of every connection to this server. The Devices page then shows which sites and apps each device used. Only Wi-Fi devices that this server already tracks are matched.</div>
+      <label class="inline"><input type="checkbox" data-key="nf_on"> Receive NetFlow</label>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="field"><label>Keep site details for (days, 1–90). Longer means a bigger database</label><input type="number" data-key="nf_keep_days" min="1" max="90" style="width:auto"></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button><button type="button" id="nfRefresh">Refresh status</button></div><div data-msg></div>
+      <div id="nfStatus" class="sub" style="margin:8px 0"></div>
+      <div class="sub">On the router (Winbox terminal), then tick the box above:</div>
+      <pre id="nfCmd" style="overflow-x:auto;margin:6px 0;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--hover);font-size:.82rem"></pre>
+      <div class="sub">If this server has a firewall, allow UDP on that port from the router. Names come from the router's DNS cache when MT_PASS is set (devices must use the router as their DNS server), otherwise from reverse DNS, which is less reliable. Devices using DNS-over-HTTPS or a different DNS server will show as IP addresses or CDN names.</div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>Latency targets</h2>
+      <div class="sub">Pinged from this server at the interval below (default 30 seconds). Leave a field empty to switch that check off.</div>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="field"><label>Internet address(es), comma-separated (e.g. 1.1.1.1, 8.8.8.8, 9.9.9.9). Internet is down only if ALL fail</label><input type="text" data-key="ping_net"></div>
+        <div class="field"><label>Local network address (e.g. your router or a server)</label><input type="text" data-key="ping_lan"></div>
+        <div class="field"><label>Ping cycle (seconds, 5–3600; default 30)</label><input type="number" data-key="ping_interval" min="5" max="3600" placeholder="30"></div>
+        <div class="field"><label>"Internet is slow" alert above (ms)</label><input type="number" data-key="lat_high_ms" min="10" max="5000"></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button></div><div data-msg></div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>DNS checks</h2>
+      <div class="sub">These DNS servers are asked directly from this server at the interval below. Each check times a <b>cached</b> lookup
+        (the test name, already in the server's cache) and an <b>uncached</b> one (a random name under the test name, so the server has to look it up on the internet).
+        Leave the list empty to switch DNS checks off. Results are on the WAN usage page.</div>
+      <div class="form-grid" style="grid-template-columns:1fr">
+        <div class="field"><label>DNS servers to test (up to 8, comma-separated). Type any address, or click the buttons to add or remove common ones</label>
+          <input type="text" data-key="dns_servers" id="dnsServers" placeholder="192.168.88.1, 1.1.1.1, 8.8.8.8">
+          <div class="chips" id="dnsChips"></div></div>
+        <div class="field"><label>Test names (up to 20, comma-separated). Each check picks one at random; the uncached lookup asks a random name under it, e.g. x7f3k2.youtube.com.
+          Use popular sites whose domain is not DNSSEC-signed (google.com, youtube.com, facebook.com, wikipedia.org, amazon.com work well)</label>
+          <input type="text" data-key="dns_name" id="dnsName" placeholder="google.com, youtube.com, facebook.com, wikipedia.org, amazon.com"></div>
+        <div class="field"><label>Check cycle (seconds, 10–3600; default 60)</label><input type="number" data-key="dns_interval" min="10" max="3600" placeholder="60"></div>
+        <div class="field"><label>"DNS is slow" alert above (ms, cached lookups)</label><input type="number" data-key="dns_high_ms" min="10" max="5000" placeholder="200"></div>
+        <div class="field"><label>Keep DNS records for (days, 1–90; default 7). Older records are deleted every hour, so the database stops growing</label><input type="number" data-key="dns_keep_days" min="1" max="90" placeholder="7"></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button> <button type="button" id="dnsTest">Test now</button></div><div data-msg></div>
+      <div id="dnsTestOut"></div>
+    </section>
+
+    <section class="card" data-card>
+      <h2>Dashboard refresh rates</h2>
+      <div class="sub">How often each part of the WAN usage page updates, in seconds (2–86400). Empty = default. Applies to open pages after their next update; reload to be sure.</div>
+      <div class="form-grid">
+        <div class="field"><label>Live speed chart (default 5s)</label><input type="number" data-key="rf_live" min="2" max="86400" placeholder="5"></div>
+        <div class="field"><label>Weekly / hourly totals (default 30s)</label><input type="number" data-key="rf_totals" min="2" max="86400" placeholder="30"></div>
+        <div class="field"><label>Who is using bandwidth (default 5s)</label><input type="number" data-key="rf_now" min="2" max="86400" placeholder="5"></div>
+        <div class="field"><label>Usage tiles (default 30s)</label><input type="number" data-key="rf_usage" min="2" max="86400" placeholder="30"></div>
+        <div class="field"><label>WAN IP (default 1800s)</label><input type="number" data-key="rf_wanip" min="2" max="86400" placeholder="1800"></div>
+        <div class="field"><label>Router health (default 30s)</label><input type="number" data-key="rf_health" min="2" max="86400" placeholder="30"></div>
+        <div class="field"><label>Latency tiles (default 30s)</label><input type="number" data-key="rf_latency" min="2" max="86400" placeholder="30"></div>
+        <div class="field"><label>DNS (default 60s)</label><input type="number" data-key="rf_dns" min="2" max="86400" placeholder="60"></div>
+        <div class="field"><label>Internet quality (default 60s)</label><input type="number" data-key="rf_quality" min="2" max="86400" placeholder="60"></div>
+        <div class="field"><label>Interfaces (default 15s)</label><input type="number" data-key="rf_ifaces" min="2" max="86400" placeholder="15"></div>
+        <div class="field"><label>Interface chart (default 30s)</label><input type="number" data-key="rf_ifchart" min="2" max="86400" placeholder="30"></div>
+        <div class="field"><label>Disk (default 60s)</label><input type="number" data-key="rf_disk" min="2" max="86400" placeholder="60"></div>
+        <div class="field"><label>Heatmap (default 300s)</label><input type="number" data-key="rf_heat" min="2" max="86400" placeholder="300"></div>
+        <div class="field"><label>Outages (default 60s)</label><input type="number" data-key="rf_outages" min="2" max="86400" placeholder="60"></div>
+      </div>
+      <div class="controls"><button class="primary" data-save>Save</button></div><div data-msg></div>
+    </section>
+  </div>
+
+  <section class="card">
+    <h2>Devices: names &amp; usage limits</h2>
+    <div class="sub">Give a device a friendly name and, if you like, a daily and / or monthly limit in GB. Leave a limit empty for <b>unlimited</b>.
+      Devices over their limit are highlighted on the Wi-Fi devices page and reported on Telegram.</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Device</th><th>MAC</th><th>IP</th><th>Your name</th><th>Daily limit (GB)</th><th>Monthly limit (GB)</th><th></th></tr></thead>
+        <tbody id="devRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Interfaces &amp; tunnels to monitor</h2>
+    <div class="sub">Read from the router. Tick the ones to watch (PPTP, L2TP, WireGuard and other tunnels, WAN links, …); you are alerted when a ticked interface goes down or comes back. Until you save a choice, every static tunnel/PPP interface is watched automatically (dynamic ones such as &lt;pptp-user&gt; are skipped because they come and go). A ticked interface that disappears from the router counts as down.</div>
+    <table><thead><tr><th>Monitor</th><th>Interface</th><th>Type</th><th>Status</th><th>Comment</th></tr></thead><tbody id="ifRows"></tbody></table>
+    <div class="controls"><button class="primary" id="ifSave">Save selection</button><button id="ifReset" type="button">Back to automatic</button></div>
+    <div id="ifMsg"></div>
+    <h3 style="margin:18px 0 6px;font-size:1rem">Downtime of monitored interfaces</h3>
+    <div class="sub">Telegram sends “down” when a monitored interface fails and “up” with the total minutes of downtime when it returns. Counted from the first failed reading (checked every 30 s).</div>
+    <table><thead><tr><th>Interface</th><th>Now</th><th>Last 24 h</th><th>Last 7 days</th><th>Last 30 days</th></tr></thead><tbody id="dtRows"></tbody></table>
+  </section>
+
+  <section class="card" data-card>
+    <h2>Database backup</h2>
+    <div class="sub">Automatic copies of usage.db (which also holds all settings), stored on the server in <code id="bkDir">backups</code>. One copy per day / week / month is made after the time below; the oldest are deleted beyond the keep counts.</div>
+    <div class="form-grid">
+      <label class="inline"><input type="checkbox" data-key="bk_daily"> Daily backup</label>
+      <div class="field"><label>Keep last (days)</label><input type="number" data-key="bk_keep_daily" min="1" max="365"></div>
+      <label class="inline"><input type="checkbox" data-key="bk_weekly"> Weekly backup</label>
+      <div class="field"><label>Keep last (weeks)</label><input type="number" data-key="bk_keep_weekly" min="1" max="104"></div>
+      <label class="inline"><input type="checkbox" data-key="bk_monthly"> Monthly backup</label>
+      <div class="field"><label>Keep last (months)</label><input type="number" data-key="bk_keep_monthly" min="1" max="120"></div>
+      <div class="field"><label>Time (24 h, server clock)</label><input type="time" data-key="bk_time" style="width:auto"></div>
+    </div>
+    <div class="controls">
+      <button class="primary" data-save>Save</button>
+      <button id="bkNow" type="button">Back up now</button>
+      <button id="bkFull" type="button" title="Archive (.tgz) of all program files, the database and a dump of every setting">Full backup (files + settings)</button>
+      <a href="/api/db/backup"><button type="button">Download current database</button></a>
+    </div>
+    <div data-msg></div>
+    <div class="controls"><button id="bkDel" type="button" disabled>Delete selected</button> <span class="sub" id="bkSel"></span></div>
+    <table><thead><tr><th><input type="checkbox" id="bkAll" title="Select all"></th><th>Backup file</th><th>Type</th><th>Size</th><th>Created</th><th></th></tr></thead><tbody id="bkRows"></tbody></table>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const PAL = ["#4363d8","#e6194b","#3cb44b","#f58231","#911eb4","#00a6a6","#c9a227","#f032e6","#808000","#795548"];
+const stat = (up, adminUp = true) => !adminUp ? "disabled" : up ? '<b style="color:var(--ok)">▲ UP</b>' : '<b style="color:#d92d20">▼ DOWN</b>';
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const post = async (url, body) => {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (r.status === 401) { location.href = "/login?next=/settings"; throw new Error("login required"); }
+  const j = await r.json(); if (!r.ok) throw new Error(j.error || r.status); return j;
+};
+const note = (el, ok, text) => el.innerHTML = `<div class="msg ${ok ? "ok" : "err"}">${esc(text)}</div>`;
+
+/* ---------- account (separate endpoint) ---------- */
+$("accSave").onclick = async () => {
+  try {
+    await post("/api/account", { user: $("accUser").value, current_password: $("accCur").value, new_password: $("accNew").value });
+    $("accCur").value = $("accNew").value = ""; note($("accMsg"), true, "Account saved."); loadSettings();
+  } catch (e) { note($("accMsg"), false, e.message); }
+};
+
+
+/* ---------- theme picker (per browser) ---------- */
+const THEMES = [
+  ["", "Automatic", "Follows device", null],
+  ["classic", "Classic Light", "Light", ["#f3f5f9", "#ffffff", "#2e7dff"]],
+  ["graphite", "Graphite", "Dark", ["#0f131a", "#171c26", "#5b9bff"]],
+  ["nord", "Nord", "Dark", ["#2e3440", "#3b4252", "#88c0d0"]],
+  ["midnight", "Midnight Navy", "Dark", ["#0a1020", "#111a30", "#4f8cff"]],
+  ["slate", "Slate Corporate", "Light", ["#eceff3", "#ffffff", "#0f4c81"]],
+  ["emerald", "Emerald", "Light", ["#f0f6f3", "#ffffff", "#0f8a5f"]],
+  ["noc", "NOC Terminal", "Dark, monospace", ["#05090a", "#0b1214", "#2ee6a0"]],
+  ["contrast", "High Contrast", "Dark, accessible", ["#000000", "#0a0a0a", "#ffd400"]],
+];
+function applyTheme(id) {
+  if (id) document.documentElement.setAttribute("data-theme", id); else document.documentElement.removeAttribute("data-theme");
+  try { id ? localStorage.setItem("mtTheme", id) : localStorage.removeItem("mtTheme"); } catch (e) {}
+  document.querySelectorAll(".theme-opt").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.id === id)));
+  const ms = document.getElementById("modeSel");
+  if (ms) ms.value = ["", "classic", "graphite"].includes(id) ? id : "other";
+}
+document.getElementById("modeSel").onchange = e => applyTheme(e.target.value);
+(function () {
+  const grid = document.getElementById("themeGrid");
+  let cur = ""; try { cur = localStorage.getItem("mtTheme") || ""; } catch (e) {}
+  THEMES.forEach(([id, name, kind, c]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "theme-opt"; b.dataset.id = id;
+    const sw = c ? `<div class="sw" style="background:${c[0]}"><i style="background:${c[1]}"></i><i style="background:${c[1]}"></i><i class="a" style="background:${c[2]}"></i></div>`
+                 : `<div class="sw" style="background:linear-gradient(90deg,#f3f5f9 50%,#0f131a 50%)"><i style="background:#fff"></i><i style="background:#171c26"></i><i class="a" style="background:#2e7dff"></i></div>`;
+    b.innerHTML = `${sw}<b>${name}</b><span>${kind}</span>`;
+    b.onclick = () => applyTheme(id);
+    grid.appendChild(b);
+  });
+  applyTheme(cur);
+})();
+
+/* ---------- every other card: inputs carry data-key, the card's Save sends only its own keys ---------- */
+(() => {
+  const sel = $("tzSel"), add = (v, t) => sel.add(new Option(t, v));
+  add("server", `Server time (${SERVER_TZ_NAME})`);
+  add("browser", `Each viewer's own computer`);
+  let zones = []; try { zones = Intl.supportedValuesOf("timeZone"); } catch (e) {}
+  zones.forEach(z => add(z, z));
+})();
+async function loadSettings() {
+  const r = await fetch("/api/settings");
+  if (r.status === 401) { location.href = "/login?next=/settings"; return; }
+  const s = await r.json();
+  $("accUser").value = s.user;
+  $("defaultWarn").hidden = !s.default_password;
+  document.querySelectorAll("[data-key]").forEach(el => {
+    const v = s[el.dataset.key];
+    if (el.type === "checkbox") el.checked = !!v;
+    else if (el.dataset.key !== "tg_token") el.value = v ?? "";
+  });
+  $("tokNote").textContent = s.tg_token_set ? "(saved — leave empty to keep)" : "";
+}
+document.querySelectorAll("[data-card]").forEach(card => {
+  card.querySelector("[data-save]").onclick = async () => {
+    const body = {};
+    card.querySelectorAll("[data-key]").forEach(el => body[el.dataset.key] = el.type === "checkbox" ? el.checked : el.value);
+    const msg = card.querySelector("[data-msg]");
+    try { await post("/api/settings", body); note(msg, true, "Saved."); loadSettings();
+      if (body.display_tz !== undefined && body.display_tz !== window.CONFIG_TZ) setTimeout(() => location.reload(), 600); }
+    catch (e) { note(msg, false, e.message); }
+  };
+});
+
+
+/* ---------- NetFlow status ---------- */
+const fmtBytes = b => b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
+async function nfRefresh() {
+  const box = $("nfStatus");
+  try {
+    const s = await (await fetch("/api/netflow/status")).json();
+    const host = /^\d+\.\d+\.\d+\.\d+$/.test(location.hostname) ? location.hostname : "<IP of this server>";
+    $("nfCmd").textContent = `/ip traffic-flow set enabled=yes interfaces=all\n/ip traffic-flow target add dst-address=${host} port=${s.port} version=9`;
+    let t;
+    if (!s.enabled) t = "Status: off.";
+    else if (s.error) t = "Status: " + s.error;
+    else if (!s.packets) t = `Status: listening on UDP ${s.port}, no packets received yet. Check the router commands below and any firewall.`;
+    else {
+      t = `Status: receiving. ${s.packets.toLocaleString()} packets, last one ${s.last_packet_age} s ago from ${s.exporters.join(", ")} (NetFlow v${s.versions.join(", v")}).`;
+      t += ` Matched to devices today: ${fmtBytes(s.today_bytes)}` + (s.coverage_pct != null ? ` (${s.coverage_pct}% of what the router counted for those devices)` : "") + ".";
+      if (s.missing_templates) t += ` ${s.missing_templates} packets waited for a template (normal right after a start).`;
+    }
+    box.textContent = t + (s.enabled && s.names ? ` ${s.names} site names known. ${s.dns || ""}` : "");
+  } catch (e) { box.textContent = "Could not read the NetFlow status."; }
+}
+$("nfRefresh").onclick = nfRefresh;
+nfRefresh(); setInterval(nfRefresh, 10000);
+
+/* ---------- Telegram test / report now ---------- */
+async function tgAction(btn, url, body, okText) {
+  const card = btn.closest("[data-card]"), msg = card.querySelector("[data-msg]");
+  btn.disabled = true; note(msg, true, "Sending…");
+  try { await post(url, body); note(msg, true, okText); } catch (e) { note(msg, false, e.message); }
+  btn.disabled = false;
+}
+$("tgTest").onclick = e => tgAction(e.target, "/api/telegram/test",
+  { tg_token: document.querySelector('[data-key="tg_token"]').value, tg_chat: document.querySelector('[data-key="tg_chat"]').value },
+  "Test message sent — check Telegram.");
+$("tgReport").onclick = e => tgAction(e.target, "/api/telegram/report", {}, "Report sent — check Telegram.");
+
+
+
+/* ---------- interfaces to monitor ---------- */
+async function loadIfaces() {
+  const r = await fetch("/api/interfaces");
+  if (!r.ok) return;
+  const j = await r.json();
+  $("ifRows").innerHTML = j.interfaces.length ? j.interfaces.map(i => `<tr>
+    <td><input type="checkbox" data-if="${esc(i.name)}" ${i.watched ? "checked" : ""}></td>
+    <td>${esc(i.name)}${i.tunnel ? ' <span class="sub">tunnel</span>' : ""}</td><td>${esc(i.type)}</td>
+    <td>${stat(i.up, i.admin_up)}</td><td class="sub">${esc(i.comment)}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="sub">${j.error ? esc(j.error) : "Waiting for the first read from the router…"}</td></tr>`;
+}
+$("ifSave").onclick = async () => {
+  try {
+    const names = [...document.querySelectorAll("[data-if]")].filter(c => c.checked).map(c => c.dataset.if);
+    await post("/api/interfaces/watch", { names }); note($("ifMsg"), true, "Saved."); loadIfaces(); loadDowntime();
+  } catch (e) { note($("ifMsg"), false, e.message); }
+};
+$("ifReset").onclick = async () => {
+  try { await post("/api/interfaces/reset", {}); note($("ifMsg"), true, "Back to automatic."); loadIfaces(); loadDowntime(); }
+  catch (e) { note($("ifMsg"), false, e.message); }
+};
+loadIfaces();
+
+
+async function loadDowntime() {
+  const r = await fetch("/api/interfaces/downtime");
+  if (!r.ok) return;
+  const j = await r.json();
+  const cell = d => `${d.minutes} min <span class="sub">(${d.outages}×)</span>`;
+  const since = ts => new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: TZ });
+  $("dtRows").innerHTML = j.interfaces.length ? j.interfaces.map(i => `<tr><td>${esc(i.name)}</td>
+    <td>${i.status === "up" ? stat(true) : i.status === "disabled" ? "disabled" : stat(false) +
+      (i.status === "missing" ? ' <span class="sub">(not on router)</span>' : "") +
+      (i.down_since ? ` <span class="sub">since ${since(i.down_since)}</span>` : "")}</td>
+    <td>${cell(i.d1)}</td><td>${cell(i.d7)}</td><td>${cell(i.d30)}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="sub">No interface is being monitored yet.</td></tr>`;
+}
+loadDowntime(); setInterval(loadDowntime, 30000);
+
+/* ---------- scheduled backups ---------- */
+async function loadBackups() {
+  const r = await fetch("/api/backups");
+  if (!r.ok) return;
+  const b = await r.json();
+  $("bkDir").textContent = b.dir;
+  $("bkRows").innerHTML = b.files.length ? b.files.map(f => `<tr><td><input type="checkbox" class="bkPick" value="${esc(f.name)}"></td><td>${esc(f.name)}</td><td>${esc(f.kind)}</td>
+    <td>${(f.bytes / 1048576).toFixed(1)} MB</td><td>${new Date(f.mtime * 1000).toLocaleString([], { timeZone: TZ })}</td>
+    <td><a href="/api/backups/${encodeURIComponent(f.name)}">Download</a></td></tr>`).join("")
+    : `<tr><td colspan="6" class="sub">No backups yet.</td></tr>`;
+  $("bkAll").checked = false; bkSync();
+}
+async function runBackup(btn, url, label, secretNote) {
+  const msg = btn.closest("[data-card]").querySelector("[data-msg]");
+  document.querySelectorAll("#bkNow, #bkFull").forEach(b => b.disabled = true);
+  const R = 34, C = 2 * Math.PI * R;
+  msg.innerHTML = `<div class="bkProg"><svg width="84" height="84" viewBox="0 0 84 84">
+    <circle cx="42" cy="42" r="${R}" fill="none" stroke="var(--border)" stroke-width="8"/>
+    <circle id="bkArc" cx="42" cy="42" r="${R}" fill="none" stroke="var(--accent)" stroke-width="8" stroke-linecap="round"
+      stroke-dasharray="${C}" stroke-dashoffset="${C}" transform="rotate(-90 42 42)" style="transition:stroke-dashoffset .3s"/>
+    <text id="bkPct" x="42" y="47" text-anchor="middle" font-size="16" font-weight="700" fill="currentColor">0%</text></svg>
+    <span class="sub">${label}</span></div>`;
+  try {
+    await post(url, {});
+    for (;;) {
+      await new Promise(r => setTimeout(r, 400));
+      const r = await fetch("/api/backups/full/status"); if (!r.ok) throw new Error("status " + r.status);
+      const st = await r.json();
+      $("bkArc").style.strokeDashoffset = C * (1 - st.pct / 100); $("bkPct").textContent = st.pct + "%";
+      if (st.error) throw new Error(st.error);
+      if (!st.running) { note(msg, true, "Created " + st.name + secretNote); break; }
+    }
+    loadBackups();
+  } catch (x) { note(msg, false, x.message); }
+  document.querySelectorAll("#bkNow, #bkFull").forEach(b => b.disabled = false);
+}
+$("bkNow").onclick = e => runBackup(e.target, "/api/backups/run", "Backing up the database…", "");
+$("bkFull").onclick = e => runBackup(e.target, "/api/backups/full", "Creating full backup…", " — it contains your secrets (Telegram token, password hash); keep it private.");
+function bkSync() {
+  const n = document.querySelectorAll(".bkPick:checked").length;
+  $("bkDel").disabled = !n; $("bkSel").textContent = n ? n + " selected" : "";
+}
+$("bkAll").onchange = e => { document.querySelectorAll(".bkPick").forEach(c => c.checked = e.target.checked); bkSync(); };
+$("bkRows").onchange = bkSync;
+$("bkDel").onclick = async e => {
+  const names = [...document.querySelectorAll(".bkPick:checked")].map(c => c.value);
+  if (!names.length || !confirm(`Permanently delete ${names.length} backup file${names.length > 1 ? "s" : ""}?\n\n` + names.join("\n"))) return;
+  const msg = e.target.closest("[data-card]").querySelector("[data-msg]");
+  try {
+    const j = await post("/api/backups/delete", { names });
+    note(msg, !j.failed.length, `Deleted ${j.deleted.length}` + (j.failed.length ? `, could not delete ${j.failed.length}` : "") + ".");
+  } catch (x) { note(msg, false, x.message); }
+  loadBackups();
+};
+loadBackups();
+
+/* ---------- devices: names + limits ---------- */
+const num = v => v == null ? "" : v;
+async function loadDevices() {
+  const list = await (await fetch("/api/devices/known")).json();
+  $("devRows").innerHTML = list.length ? list.map(d => `<tr data-mac="${d.mac}">
+    <td><span class="dev" style="--c:${PAL[d.color_index % 10]}"><span class="dot"></span>${esc(d.hostname || "(no name)")}</span>${d.online ? ' <span class="badge" style="background:var(--ok)">online</span>' : ""}</td>
+    <td class="mac">${esc(d.mac)}</td><td>${esc(d.ip)}</td>
+    <td><input type="text" data-f="alias" value="${esc(d.alias)}" maxlength="60" placeholder="e.g. Dad's phone" style="min-width:170px"></td>
+    <td><input type="number" data-f="limit_day_gb" value="${num(d.limit_day_gb)}" min="0" step="any" placeholder="unlimited" style="width:110px"></td>
+    <td><input type="number" data-f="limit_month_gb" value="${num(d.limit_month_gb)}" min="0" step="any" placeholder="unlimited" style="width:110px"></td>
+    <td><button data-save-dev>Save</button></td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="7">No devices seen yet</td></tr>`;
+}
+$("devRows").onclick = async e => {
+  if (!e.target.matches("[data-save-dev]")) return;
+  const tr = e.target.closest("tr"), body = { mac: tr.dataset.mac };
+  tr.querySelectorAll("[data-f]").forEach(i => body[i.dataset.f] = i.value);
+  e.target.disabled = true;
+  try { await post("/api/devices/alias", body); e.target.textContent = "Saved ✓"; }
+  catch (x) { e.target.textContent = "Error"; alert(x.message); }
+  setTimeout(() => { e.target.textContent = "Save"; e.target.disabled = false; }, 1200);
+};
+
+/* ---------- DNS checks: preset buttons toggle an address in the list; "Test now" checks the typed list without saving ---------- */
+const DNS_PRESETS = [["Router", ""], ["Cloudflare", "1.1.1.1"], ["Google", "8.8.8.8"], ["Quad9", "9.9.9.9"],
+                     ["OpenDNS", "208.67.222.222"], ["AdGuard", "94.140.14.14"]];
+const dnsParse = () => $("dnsServers").value.split(/[,\s;]+/).filter(Boolean);
+function dnsChips() {
+  const cur = dnsParse();
+  $("dnsChips").innerHTML = DNS_PRESETS.filter(p => p[1]).map(([n, ip], i) =>
+    `<span class="chip${cur.includes(ip) ? " on" : ""}" style="--c:${PAL[i % PAL.length]}" data-ip="${esc(ip)}"><span class="dot"></span>${esc(n)} ${esc(ip)}</span>`).join("");
+}
+$("dnsChips").onclick = e => {
+  const ip = e.target.closest("[data-ip]")?.dataset.ip; if (!ip) return;
+  const cur = dnsParse(), i = cur.indexOf(ip);
+  if (i >= 0) cur.splice(i, 1); else cur.push(ip);
+  $("dnsServers").value = cur.join(", "); dnsChips();
+};
+$("dnsServers").addEventListener("input", dnsChips);
+fetch("/api/info").then(r => r.json()).then(i => { DNS_PRESETS[0][1] = i.router; dnsChips(); }).catch(() => {});
+$("dnsTest").onclick = async () => {
+  const out = $("dnsTestOut"), b = $("dnsTest");
+  b.disabled = true; out.innerHTML = '<div class="sub">Testing…</div>';
+  const cell = r => r.avg == null ? `<b style="color:#d92d20">no answer</b>${r.rcode ? ` <span class="sub">(${esc(r.rcode)})</span>` : ""}`
+    : `${r.avg} ms${r.fail ? ` <span class="sub">(${r.fail}% failed${r.rcode ? ", " + esc(r.rcode) : ""})</span>` : ""}`;
+  try {
+    const r = await post("/api/dns/test", { servers: $("dnsServers").value, name: $("dnsName").value });
+    out.innerHTML = `<div class="table-wrap"><table><thead><tr><th>DNS server</th><th class="num">Cached lookup</th><th class="num">Uncached lookup</th></tr></thead><tbody>`
+      + r.results.map(x => `<tr><td>${esc(x.name)}${x.name !== x.host ? ` <span class="sub">${esc(x.host)}</span>` : ""}</td><td class="num">${cell(x.cached)}</td><td class="num">${cell(x.uncached)}<div class="sub">${(x.uncached.asked || []).map(esc).join("<br>")}</div></td></tr>`).join("")
+      + `</tbody></table></div><div class="sub">Asked: ${esc(r.name)} (picked at random from the list). Not saved yet: press Save to keep this list.</div>`;
+  } catch (e) { note(out, false, e.message); }
+  b.disabled = false;
+};
+
+(async () => { await loadSettings(); dnsChips(); await loadDevices(); })();
+</script>
+<script src="/common.js"></script>
+</body>
+</html>

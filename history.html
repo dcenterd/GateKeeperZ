@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Usage History · GATEKEEPERZ</title>
+<link rel="stylesheet" href="/style.css">
+<script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/tz.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <nav>
+    <a href="/">WAN usage</a>
+    <a href="/devices">Wi-Fi devices</a>
+    <a href="/history" class="active">History</a>
+    <a href="/database">Database</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  <span class="sub" id="info"></span>
+  <span id="authlink"></span>
+</header>
+
+<main>
+  <section class="card">
+    <div class="controls" style="margin-top:0">
+      <h2 style="margin:0">Month</h2>
+      <button id="prev" title="Previous month">‹</button>
+      <select id="month"></select>
+      <button id="next" title="Next month">›</button>
+      <span class="spacer"></span>
+      <span class="sub" id="retention"></span>
+    </div>
+  </section>
+
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card">
+    <h2>WAN: daily usage</h2>
+    <div class="sub">Each bar is one day (download + upload). The number on top is the day's total.</div>
+    <div class="chart-box"><canvas id="wanChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Wi-Fi devices: daily usage</h2>
+    <div class="sub">Coloured blocks are devices (download + upload). Click a device to show or hide it.</div>
+    <div class="chips" id="deviceChips"></div>
+    <div class="chart-box"><canvas id="devChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Device totals for the month</h2>
+    <div class="table-wrap">
+      <table>
+        <thead><tr id="devHead">
+          <th class="sortable" data-sort="name">Device</th>
+          <th class="sortable" data-sort="ip">IP address</th>
+          <th class="sortable num" data-sort="rx">↓ Download</th>
+          <th class="sortable num" data-sort="tx">↑ Upload</th>
+          <th class="sortable num" data-sort="total">Total</th>
+          <th>Share</th>
+        </tr></thead>
+        <tbody id="devRows"></tbody>
+      </table>
+    </div>
+  </section>
+  <section class="card">
+    <h2>Compared with the previous month <span class="sub" id="cmpNote"></span></h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Device</th><th class="num" id="cmpThis">This month</th><th class="num" id="cmpPrev">Previous</th><th class="num">Change</th></tr></thead>
+      <tbody id="cmpRows"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Export this month <span class="sub">(CSV, opens in Excel / Sheets)</span></h2>
+    <div class="controls">
+      <a id="exWan" href="#"><button>WAN: daily totals</button></a>
+      <a id="exDev" href="#"><button>Devices: daily usage</button></a>
+      <a id="exHour" href="#"><button>Everything: hourly detail</button></a>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Totals over all stored history</h2>
+    <div class="sub" id="allNote"></div>
+    <div class="tiles" id="allTiles" style="margin-top:10px"></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Device</th><th>Since</th><th class="num">↓ Download</th><th class="num">↑ Upload</th><th class="num">Total</th></tr></thead>
+      <tbody id="allRows"></tbody></table></div>
+  </section>
+</main>
+
+<script>
+const PALETTE = ["#4363d8","#e6194b","#3cb44b","#f58231","#911eb4","#00a6a6","#c9a227","#f032e6","#808000","#795548"];
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+Chart.defaults.color = css("--text");
+Chart.defaults.borderColor = css("--border");
+Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
+const $ = id => document.getElementById(id);
+const getJSON = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + " -> " + r.status); return r.json(); };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtGB = v => v >= 1 ? v.toFixed(2) + " GB" : Math.round(v * 1000) + " MB";
+const dayLabel = ds => [+ds.slice(8), new Date(ds + "T12:00:00").toLocaleDateString([], { weekday: "short" })];   // [date, weekday]
+const monthName = m => new Date(m + "-01T00:00:00").toLocaleDateString([], { month: "long", year: "numeric" });
+
+let WAN = null, DEV = null;
+const hidden = new Set();
+let sortKey = "total", sortDir = -1;
+
+/* ---------- WAN stacked bars with totals ---------- */
+const wanTotals = {
+  id: "wanTotals",
+  afterDatasetsDraw(chart) {
+    if (!WAN) return;
+    const ctx = chart.ctx, top = chart.getDatasetMeta(1);
+    ctx.save(); ctx.font = "600 10px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = css("--muted");
+    // Label every day. If the bars are too narrow for horizontal text, write the numbers vertically instead of skipping days.
+    const vertical = top.data.length > 1 && (top.data[1].x - top.data[0].x) < 44;
+    top.data.forEach((bar, i) => {
+      if (!(WAN.days[i].total_gb > 0)) return;
+      const txt = fmtGB(WAN.days[i].total_gb);
+      if (vertical) { ctx.save(); ctx.translate(bar.x + 3, bar.y - 5); ctx.rotate(-Math.PI / 2); ctx.textAlign = "left"; ctx.fillText(txt, 0, 0); ctx.restore(); }
+      else ctx.fillText(txt, bar.x, bar.y - 5);
+    });
+    ctx.restore();
+  }
+};
+const wanChart = new Chart($("wanChart"), {
+  type: "bar",
+  data: { labels: [], datasets: [
+    { label: "Download", data: [], backgroundColor: css("--accent"), borderRadius: 3 },
+    { label: "Upload", data: [], backgroundColor: css("--up"), borderRadius: 3 },
+  ]},
+  options: {
+    maintainAspectRatio: false, layout: { padding: { top: 56 } }, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { position: "bottom" },
+      tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
+                              footer: it => "Total: " + fmtGB(it.reduce((a, c) => a + c.parsed.y, 0)) } } },
+    scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } },
+  },
+  plugins: [wanTotals],
+});
+
+/* ---------- devices stacked bars ---------- */
+const devChart = new Chart($("devChart"), {
+  type: "bar", data: { labels: [], datasets: [] },
+  options: {
+    maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+    plugins: { legend: { display: false },
+      tooltip: { itemSort: (a, b) => b.parsed.y - a.parsed.y,
+                 filter: i => i.parsed.y > 0,
+                 callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
+                              footer: it => "Total: " + fmtGB(it.reduce((a, c) => a + c.parsed.y, 0)) } } },
+    scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } },
+  },
+});
+
+/* ---------- rendering ---------- */
+const devList = () => Object.entries(DEV.devices).map(([mac, d]) => ({ mac, ...d }));
+const ipNum = ip => String(ip || "").split(".").reduce((a, o) => a * 256 + (+o || 0), 0);
+const SORTS = {
+  name: d => d.name.toLowerCase(), ip: d => ipNum(d.ip), rx: d => d.rx_gb, tx: d => d.tx_gb, total: d => d.total_gb,
+};
+
+function renderTiles() {
+  const active = WAN.days.filter(d => d.total_gb > 0);
+  const busiest = [...WAN.days].sort((a, b) => b.total_gb - a.total_gb)[0];
+  const avg = active.length ? WAN.total_gb / active.length : 0;
+  $("tiles").innerHTML = `
+    <div class="tile"><span class="sub">Total WAN</span><b>${fmtGB(WAN.total_gb)}</b><span class="sub">${monthName(WAN.month)}</span></div>
+    <div class="tile"><span class="sub">Downloaded</span><b style="color:var(--accent)">${fmtGB(WAN.rx_gb)}</b></div>
+    <div class="tile"><span class="sub">Uploaded</span><b style="color:var(--up)">${fmtGB(WAN.tx_gb)}</b></div>
+    <div class="tile"><span class="sub">Daily average</span><b>${fmtGB(avg)}</b><span class="sub">${active.length} day${active.length === 1 ? "" : "s"} with data</span></div>
+    <div class="tile"><span class="sub">Busiest day</span><b>${busiest && busiest.total_gb > 0 ? fmtGB(busiest.total_gb) : "-"}</b><span class="sub">${busiest && busiest.total_gb > 0 ? busiest.weekday + " " + busiest.date.slice(5) : ""}</span></div>`;
+}
+
+function renderWan() {
+  wanChart.data.labels = WAN.days.map(d => dayLabel(d.date));
+  wanChart.data.datasets[0].data = WAN.days.map(d => d.rx_gb);
+  wanChart.data.datasets[1].data = WAN.days.map(d => d.tx_gb);
+  wanChart.update();
+}
+
+function renderChips() {
+  const box = $("deviceChips"); box.innerHTML = "";
+  devList().sort((a, b) => b.total_gb - a.total_gb).forEach(d => {
+    const c = document.createElement("span");
+    c.className = "chip" + (hidden.has(d.mac) ? "" : " on");
+    c.style.setProperty("--c", PALETTE[d.color_index % PALETTE.length]);
+    c.innerHTML = `<span class="dot"></span>${esc(d.name)}`;
+    c.title = d.mac;
+    c.onclick = () => { hidden.has(d.mac) ? hidden.delete(d.mac) : hidden.add(d.mac); renderChips(); renderDevChart(); };
+    box.appendChild(c);
+  });
+}
+
+function renderDevChart() {
+  devChart.data.labels = DEV.days.map(d => dayLabel(d));
+  devChart.data.datasets = devList().filter(d => !hidden.has(d.mac)).sort((a, b) => b.total_gb - a.total_gb).map(d => ({
+    label: d.name, data: d.daily_gb, backgroundColor: PALETTE[d.color_index % PALETTE.length] }));
+  devChart.update();
+}
+
+function renderTable() {
+  const rows = devList();
+  const grand = rows.reduce((a, d) => a + d.total_gb, 0) || 1;
+  const get = SORTS[sortKey];
+  rows.sort((a, b) => {
+    const x = get(a), y = get(b);
+    return (typeof x === "string" ? x.localeCompare(y) : x - y) * sortDir || a.name.localeCompare(b.name);
+  });
+  document.querySelectorAll("#devHead th[data-sort]").forEach(th => {
+    const on = th.dataset.sort === sortKey;
+    th.classList.toggle("asc", on && sortDir === 1);
+    th.classList.toggle("desc", on && sortDir === -1);
+  });
+  $("devRows").innerHTML = rows.length ? rows.map(d => {
+    const c = PALETTE[d.color_index % PALETTE.length], pct = d.total_gb / grand * 100;
+    return `<tr style="--c:${c}">
+      <td><span class="dev"><span class="dot"></span>${esc(d.name)}</span><div class="mac">${esc(d.mac)}</div></td>
+      <td>${esc(d.ip)}</td>
+      <td class="num">${fmtGB(d.rx_gb)}</td><td class="num">${fmtGB(d.tx_gb)}</td>
+      <td class="num"><b>${fmtGB(d.total_gb)}</b></td>
+      <td><div class="share"><div class="bar"><i style="width:${pct}%"></i></div><span>${pct.toFixed(0)}%</span></div></td></tr>`;
+  }).join("") : `<tr class="empty-row"><td colspan="6">No device data for this month</td></tr>`;
+}
+
+$("devHead").onclick = e => {
+  const th = e.target.closest("th[data-sort]");
+  if (!th) return;
+  const k = th.dataset.sort;
+  if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = (k === "name" || k === "ip") ? 1 : -1; }
+  renderTable();
+};
+
+async function load() {
+  const m = $("month").value;
+  try { [WAN, DEV] = await Promise.all([getJSON("/api/month?month=" + m), getJSON("/api/devices/month?month=" + m)]); }
+  catch (e) { console.error(e); return; }
+  renderTiles(); renderWan(); renderChips(); renderDevChart(); renderTable();
+  if (window.afterLoad) afterLoad();
+  const i = $("month").selectedIndex;
+  $("prev").disabled = i >= $("month").options.length - 1;   // list is newest first
+  $("next").disabled = i <= 0;
+}
+
+$("month").onchange = load;
+$("prev").onclick = () => { $("month").selectedIndex++; load(); };
+$("next").onclick = () => { $("month").selectedIndex--; load(); };
+
+(async () => {
+  try {
+    const info = await getJSON("/api/info");
+    $("info").textContent = `${info.router} · ${info.interface}`;
+    const r = await getJSON("/api/months");
+    $("month").innerHTML = r.months.map(m => `<option value="${m}">${monthName(m)}</option>`).join("");
+    $("retention").textContent = `History kept for ${r.history_days} days`;
+  } catch (e) { console.error(e); }
+  load();
+})();
+</script>
+<script>
+const prevMonth = m => { const [y, mo] = m.split("-").map(Number); const d = new Date(y, mo - 2, 1); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"); };
+const delta = (a, b) => b ? `<span class="delta ${a >= b ? "up" : "down"}">${a >= b ? "▲" : "▼"} ${Math.abs((a - b) * 100 / b).toFixed(0)}%</span>` : '<span class="sub">new</span>';
+window.afterLoad = async () => {
+  const m = $("month").value, pm = prevMonth(m);
+  for (const [id, f] of [["exWan", "wan-daily"], ["exDev", "devices-daily"], ["exHour", "hourly"]]) $(id).href = `/export/${f}.csv?month=${m}`;
+  $("cmpThis").textContent = monthName(m); $("cmpPrev").textContent = monthName(pm);
+  try {
+    const [pw, pd] = await Promise.all([getJSON("/api/month?month=" + pm), getJSON("/api/devices/month?month=" + pm)]);
+    if ($("month").value !== m) return;                       // user already picked another month
+    const partial = m === window.todayIso().slice(0, 7);
+    $("cmpNote").textContent = partial ? "— this month is still in progress, so it will look lower" : "";
+    const rows = [["All traffic (WAN)", WAN.total_gb, pw.total_gb, "var(--accent)"]];
+    const macs = new Set([...Object.keys(DEV.devices), ...Object.keys(pd.devices)]);
+    [...macs].map(mac => [DEV.devices[mac]?.name || pd.devices[mac].name, DEV.devices[mac]?.total_gb || 0, pd.devices[mac]?.total_gb || 0,
+      PALETTE[(DEV.devices[mac] || pd.devices[mac]).color_index % 10]]).sort((a, b) => b[1] - a[1]).forEach(r => rows.push(r));
+    $("cmpRows").innerHTML = rows.map(([n, a, b, c], i) => `<tr style="--c:${c}"><td><span class="dev"><span class="dot"></span>${esc(n)}</span></td>
+      <td class="num"><b>${fmtGB(a)}</b></td><td class="num">${fmtGB(b)}</td><td class="num">${delta(a, b)}</td></tr>`).join("");
+  } catch (e) { console.error(e); }
+};
+(async () => {
+  try {
+    const t = await getJSON("/api/devices/totals");
+    const since = ts => ts ? new Date(ts * 1000).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric", timeZone: TZ }) : "-";
+    $("allNote").textContent = `Only data still stored is counted (history is kept for ${t.history_days} days unless you changed it).`;
+    $("allTiles").innerHTML = `<div class="tile"><span class="sub">WAN total</span><b>${fmtGB(t.wan.total_gb)}</b><span class="sub">since ${since(t.wan.since)}</span></div>
+      <div class="tile"><span class="sub">Downloaded</span><b style="color:var(--accent)">${fmtGB(t.wan.rx_gb)}</b></div>
+      <div class="tile"><span class="sub">Uploaded</span><b style="color:var(--up)">${fmtGB(t.wan.tx_gb)}</b></div>`;
+    $("allRows").innerHTML = t.devices.length ? t.devices.map(d => `<tr style="--c:${PALETTE[d.color_index % 10]}">
+      <td><span class="dev"><span class="dot"></span>${esc(d.name)}</span><div class="mac">${esc(d.ip)}</div></td><td>${since(d.since)}</td>
+      <td class="num">${fmtGB(d.rx_gb)}</td><td class="num">${fmtGB(d.tx_gb)}</td><td class="num"><b>${fmtGB(d.total_gb)}</b></td></tr>`).join("")
+      : '<tr class="empty-row"><td colspan="5">No device data yet</td></tr>';
+  } catch (e) { console.error(e); }
+})();
+</script>
+<script src="/common.js"></script>
+</body>
+</html>

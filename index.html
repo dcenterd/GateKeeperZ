@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WAN Usage · GATEKEEPERZ</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<link rel="stylesheet" href="/style.css">
+<script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<script src="/tz.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <nav>
+    <a href="/" class="active">WAN usage</a>
+    <a href="/devices">Wi-Fi devices</a>
+    <a href="/history">History</a>
+    <a href="/database">Database</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  <span class="sub" id="info"></span>
+  <span id="authlink"></span>
+</header>
+
+<main>
+  <section class="tile snmpTile" id="snmpTile" data-tid="snmp-connection">
+    <div class="snmpMain"><span class="sub">SNMP connection</span><b id="snmpState"><i class="snmpDot"></i>Checking…</b></div>
+    <div class="snmpInfo"><div id="snmpDetail" class="snmpLine"></div><div id="snmpPoll" class="snmpLine"></div></div>
+    <button id="snmpTest" type="button">Test now</button>
+  </section>
+  <section class="tiles" id="healthTiles"></section>
+  <section class="tiles" id="usageTiles"></section>
+  <section class="tiles" id="wanIpTiles"></section>
+  <section class="tiles" id="diskTiles"></section>
+  <section class="card" id="ifCard" hidden>
+    <h2>Interfaces &amp; tunnels <span class="sub" id="ifStamp"></span></h2>
+    <div id="ifGrid" class="tiles"></div>
+    <div class="sub" id="ifEvents"></div>
+    <div class="controls">
+      <label class="inline">View <select id="ifPick"></select></label>
+      <label class="inline">Window
+        <select id="ifWindow"><option value="60">1 hour</option><option value="180" selected>3 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select>
+      </label>
+      <label class="inline"><input type="checkbox" id="ifNums"> Show numbers along the lines</label>
+      <label class="inline"><input type="checkbox" id="ifSync"> Same scale on every panel</label>
+    </div>
+    <div id="ifPanels"></div>
+    <div class="sub" id="ifCaption"></div>
+    <style>.if-panel { border-top: 1px solid var(--border); padding: 8px 0 2px; } .if-panel:first-child { border-top: 0; }
+      .if-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: .9rem; }</style>
+  </section>
+  <section class="tiles" id="latTiles"></section>
+  <section class="card">
+    <h2>Live speed (Mbps) <span class="sub" id="liveStamp"></span></h2>
+    <div class="controls">
+      <label class="inline">Window
+        <select id="liveWindow">
+          <option value="5">5 min</option>
+          <option value="30" selected>30 min</option>
+          <option value="180">3 hours</option>
+          <option value="1440">24 hours</option>
+        </select>
+      </label>
+      <label class="inline"><input type="checkbox" id="liveNums"> Show numbers along the lines</label>
+      <label class="inline" title="Marks interface down / up, router unreachable, router restarts and WAN address changes on the Live, Router health and Latency charts"><input type="checkbox" id="evShow" checked> Show events on the charts</label>
+    </div>
+    <div class="chart-box"><canvas id="liveChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Who is using bandwidth right now <span class="sub" id="nowStamp"></span></h2>
+    <div class="controls">
+      <div class="tabs" id="nowTabs">
+        <button data-w="now" class="on">Now</button><button data-w="1m">Last minute</button><button data-w="5m">Last 5 minutes</button>
+      </div>
+      <span class="sub" id="nowTotals"></span>
+    </div>
+    <div class="bw" id="nowRows"></div>
+  </section>
+
+  <section class="card">
+    <h2>Internet quality <span class="sub" id="qHost"></span></h2>
+    <div class="controls">
+      <div class="tabs" id="qTabs"><button data-d="1">24 hours</button><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button></div>
+      <span class="sub" id="qSince"></span>
+    </div>
+    <div id="qEmpty" class="sub" hidden></div>
+    <div id="qBody">
+      <div class="q-grid">
+        <div class="q-ring" id="qRing"><b id="qScore">-</b><span id="qGrade"></span></div>
+        <div id="qParts"></div>
+        <div class="q-facts" id="qFacts"></div>
+      </div>
+      <div class="q-bars" id="qBars"></div>
+      <div class="q-labels" id="qLabels"></div>
+      <div class="sub" id="qBarsNote" style="margin-top:6px"></div>
+    </div>
+    <details class="q-how"><summary>How is the score calculated?</summary>
+      <table>
+        <thead><tr><th>Part</th><th class="num">Points</th><th>Full marks when…</th><th>Zero points when…</th></tr></thead>
+        <tbody>
+          <tr><td>Availability</td><td class="num">50</td><td>99.9% or more of the pings get an answer</td><td>95% or less</td></tr>
+          <tr><td>Packet loss</td><td class="num">20</td><td>no pings lost</td><td>5% or more lost</td></tr>
+          <tr><td>Latency</td><td class="num">20</td><td>average ping 30 ms or less</td><td>200 ms or more</td></tr>
+          <tr><td>Jitter</td><td class="num">10</td><td>ping time varies by 5 ms or less</td><td>50 ms or more</td></tr>
+        </tbody>
+      </table>
+      <div style="margin-top:6px">Grade: A 90+, B 80+, C 70+, D 60+, otherwise F. A check counts as down if there was no reply at all, or the router could not be reached at that moment.
+        Measured from this server to the internet address set in Settings.</div>
+    </details>
+  </section>
+
+  <section class="card">
+    <h2>Daily total (download + upload)</h2>
+    <div class="controls">
+      <label class="inline">Show
+        <select id="weekView">
+          <option value="week">This week</option>
+          <option value="last">Last week</option>
+          <option value="rolling">Last 7 days</option>
+        </select>
+      </label>
+      <span class="sub" id="weekRange"></span>
+    </div>
+    <script>try { const v = localStorage.getItem("mtWeekView"); if (v) document.getElementById("weekView").value = v; } catch (e) {}</script>
+    <div class="stats" id="weekStats"></div>
+    <div class="sub">Each bar is the day's total. Solid colour = download, faded = upload. The number on top is download + upload.</div>
+    <div class="chart-box"><canvas id="weekChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Pick days to compare, hour by hour</h2>
+    <div class="controls">
+      <div class="chips" id="dayChips"></div>
+      <label class="inline">Show
+        <select id="direction">
+          <option value="total" selected>Total (download + upload)</option>
+          <option value="rx">Download</option>
+          <option value="tx">Upload</option>
+          <option value="both">Download and upload</option>
+        </select>
+      </label>
+      <label class="inline">Chart
+        <select id="hourStyle"><option value="line">Line</option><option value="bars">Rounded bars</option><option value="clock">24-hour round chart</option><option value="donut">Donut</option></select>
+      </label>
+      <label class="inline"><input type="checkbox" id="showNums" checked> Show numbers on graph</label>
+    </div>
+    <div class="chart-box" id="hourBox"><canvas id="hourChart"></canvas></div>
+    <div class="chart-box" id="hourRoundBox" hidden><canvas id="hourRound"></canvas><div id="hourCenter" style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none"></div></div>
+    <div class="summary" id="daySummary"></div>
+  </section>
+  <section class="card">
+    <h2>Router health</h2>
+    <div class="controls">
+      <label class="inline">Window
+        <select id="healthWindow"><option value="60" selected>1 hour</option><option value="360">6 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select>
+      </label>
+      <span class="sub" id="healthDescr"></span>
+    </div>
+    <div class="chart-box" style="height:240px"><canvas id="healthChart"></canvas></div>
+  </section>
+
+  <section class="card">
+    <h2>Latency</h2>
+    <div class="sub">Ping time to your internet and local-network targets (change them in Settings). Lower is better.</div>
+    <div class="controls">
+      <label class="inline">Window
+        <select id="latWindow"><option value="60" selected>1 hour</option><option value="360">6 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select>
+      </label>
+      <span class="spacer"></span>
+      <button type="button" id="latPanL" title="Move the view earlier">◀</button>
+      <button type="button" id="latPanR" title="Move the view later">▶</button>
+      <button type="button" id="latZin" title="Zoom in">＋ Zoom in</button>
+      <button type="button" id="latZout" title="Zoom out">－ Zoom out</button>
+      <button type="button" id="latReset" title="Show the whole window">Reset</button>
+    </div>
+    <div class="chart-box" style="height:260px"><canvas id="latChart"></canvas></div>
+    <div class="lat-key"><span class="k red"></span>outage: red band with its length (hatched = no data recorded) <span class="k amber"></span>some packets lost <span class="k gap"></span>gap = no data recorded</div>
+    <div class="lat-nav" id="latNav" title="Drag the highlighted part to move it, drag its edges to zoom, or click elsewhere to jump">
+      <canvas id="latOv"></canvas>
+      <div class="lat-sel" id="latSel"><i class="h l"></i><i class="h r"></i></div>
+    </div>
+    <div class="sub" id="latRange" style="margin-top:6px"></div>
+    <div id="latOutages" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h2>DNS</h2>
+    <div class="sub">How long name lookups take on each DNS server (choose the servers in Settings → DNS checks). <b>Cached</b> = a name the server already knows,
+      which is what you feel when browsing. <b>Uncached</b> = a new name the server has to look up on the internet. Lower is better.</div>
+    <div class="controls">
+      <label class="inline">Window
+        <select id="dnsWindow"><option value="60">1 hour</option><option value="360">6 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select>
+      </label>
+      <label class="inline">Lookup
+        <select id="dnsKind"><option value="c" selected>Cached</option><option value="u">Uncached</option></select>
+      </label>
+    </div>
+    <section class="tiles" id="dnsTiles" style="margin:10px 0"></section>
+    <div class="chart-box" style="height:240px"><canvas id="dnsChart"></canvas></div>
+    <div class="lat-key"><span class="k red"></span>server did not answer <span class="k amber"></span>some lookups failed <span class="k gap"></span>gap = no data recorded</div>
+    <div class="sub" id="dnsRange" style="margin-top:6px"></div>
+    <div id="dnsRecent" style="margin-top:8px"></div>
+  </section>
+
+  <section class="card">
+    <h2>Busiest hours</h2>
+    <div class="sub" id="hmSub">When your network is busiest. Click any square for the details of that hour.</div>
+    <div class="controls">
+      <div class="tabs" id="hmMetric">
+        <button data-v="total" class="on">Total</button><button data-v="rx">Download</button><button data-v="tx">Upload</button>
+      </div>
+      <label class="inline">Show
+        <select id="hmMeasure"><option value="volume">Data volume</option><option value="speed">Peak speed</option></select></label>
+      <label class="inline">Value <select id="hmMode"></select></label>
+      <label class="inline">Period
+        <select id="hmDays"><option value="1">Today</option><option value="7" selected>7 days</option><option value="28">4 weeks</option><option value="84">12 weeks</option></select></label>
+      <div class="inline">Devices
+        <details class="msel" id="hmDevBox"><summary id="hmDevSum">All traffic (WAN)</summary>
+          <div class="msel-pop"><div class="msel-act"><button type="button" id="hmDevAll">All traffic</button></div><div id="hmDevList"></div></div>
+        </details></div>
+    </div>
+    <div class="hm-wrap"><div id="hm" class="hm"></div></div>
+    <div class="hm-legend" id="hmLegend"></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="hm-sum" id="hmSummary"></div>
+      <div><b>Top 5 busiest slots</b><ol class="hm-top" id="hmTop"></ol></div>
+    </div>
+    <div id="hmDrill"></div>
+  </section>
+
+  <section class="card">
+    <h2>Router outages <span class="sub" id="outSummary"></span></h2>
+    <div class="sub">Times when the router could not be reached (two failed polls in a row). Last 30 days.</div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Started</th><th>Ended</th><th class="num">Duration</th></tr></thead>
+      <tbody id="outRows"></tbody></table></div>
+  </section>
+</main>
+
+<script>
+// ---------- helpers ----------
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+Chart.defaults.color = css("--text");
+Chart.defaults.borderColor = css("--border");
+
+// One colour per weekday (Sun..Sat): a given weekday always has the same colour
+const DAY_COLORS = ["#c9a227","#e6194b","#3cb44b","#4363d8","#f58231","#911eb4","#00a6a6"];
+const colorOf = dateStr => DAY_COLORS[new Date(dateStr + "T00:00:00").getDay()];
+const weekdayOf = dateStr => new Date(dateStr + "T00:00:00").toLocaleDateString([], {weekday: "short"});
+const getJSON = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + " -> " + r.status); return r.json(); };
+const fmtTime = ts => new Date(ts * 1000).toLocaleTimeString([], {hour: "2-digit", minute: "2-digit", timeZone: TZ});
+const fmtGB = v => v >= 1 ? v.toFixed(2) + " GB" : Math.round(v * 1000) + " MB";          // v in GB
+const fmtMB = v => v >= 1000 ? (v / 1000).toFixed(2) + " GB" : v.toFixed(v >= 100 ? 0 : 1) + " MB"; // v in MB
+
+/* ---------- live ---------- */
+const fmtMbps = v => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)) + " Mbps";
+
+/* ---------- line smoothing: weighted moving average for the drawn line (raw values stay in ds.raw for labels/tooltips) ---------- */
+const SMOOTH_WIN = 5;                                          // samples; raise for a calmer line (1 = off)
+function smoothSeries(arr, w = SMOOTH_WIN) {
+  if (w <= 1) return arr.slice();
+  const h = (w - 1) / 2;
+  return arr.map((v, i) => {
+    if (v == null) return null;
+    let s = 0, ws = 0;
+    for (let k = -h; k <= h; k++) {
+      const x = arr[i + k]; if (x == null) continue;
+      const wt = h + 1 - Math.abs(k); s += x * wt; ws += wt;
+    }
+    return s / ws;
+  });
+}
+const SMOOTH_LINE = { tension: 0, cubicInterpolationMode: "monotone" };
+
+/* ---------- shared by the time charts: event markers, threshold lines ----------
+   Charts with a category x axis keep the unix time of every point in chart.$ts; the latency chart's x axis is unix time already. */
+const tsToPx = (chart, ts) => {                                // x pixel of a moment, or null when it is outside the chart
+  const x = chart.scales.x, a = chart.chartArea, t = chart.$ts;
+  let px;
+  if (!t) px = x.getPixelForValue(ts);
+  else {
+    const n = t.length; if (n < 2 || ts < t[0] || ts > t[n - 1]) return null;
+    let lo = 0, hi = n - 1;
+    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (t[m] <= ts) lo = m; else hi = m; }
+    const p0 = x.getPixelForValue(lo), p1 = x.getPixelForValue(hi);
+    px = t[hi] === t[lo] ? p0 : p0 + (p1 - p0) * (ts - t[lo]) / (t[hi] - t[lo]);
+  }
+  return px >= a.left - .5 && px <= a.right + .5 ? px : null;
+};
+const pill = (ctx, text, x, y, align, fg, bg) => {             // small label on a rounded background; y = top of the pill
+  const w = ctx.measureText(text).width + 10, left = align === "right" ? x - w : align === "center" ? x - w / 2 : x;
+  ctx.fillStyle = bg; ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(left, y, w, 16, 8); else ctx.rect(left, y, w, 16);
+  ctx.fill(); ctx.fillStyle = fg; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(text, left + 5, y + 8.5);
+};
+
+// Event markers: vertical lines for things that happened (list comes from /api/events).
+const EV = { list: [], on: true };
+try { EV.on = localStorage.getItem("mtEvents") !== "0"; } catch (e) {}
+const EV_COLOR = { if_down: "#d92d20", router_down: "#d92d20", if_up: "#22a06b", router_up: "#22a06b", reboot: "#f58231", ip: "#911eb4" };
+const evMarks = { id: "evMarks",
+  afterEvent(chart, args) {                                    // remember where the pointer is, so a crowded marker can show its label
+    const e = args.event, a = chart.chartArea; if (!a || !EV.on || !EV.list.length) return;
+    const x = e.type !== "mouseout" && e.x >= a.left && e.x <= a.right && e.y >= a.top && e.y <= a.bottom ? e.x : null;
+    if (x !== chart.$evHover) { chart.$evHover = x; args.changed = true; }
+  },
+  afterDatasetsDraw(chart) {
+  if (!EV.on || !EV.list.length) return;
+  const ctx = chart.ctx, a = chart.chartArea, hov = chart.$evHover ?? null;
+  let lastRight = -1e9, near = null;
+  ctx.save(); ctx.font = "600 10px system-ui, sans-serif";
+  const span = (e, px) => { const w = ctx.measureText(e.label).width + 10, right = px > (a.left + a.right) / 2;   // label sits on the roomier side
+    return right ? [px - 3 - w, px - 3] : [px + 3, px + 3 + w]; };
+  const label = (e, px) => pill(ctx, e.label, span(e, px)[0], a.bottom - 19, "left", "#fff", EV_COLOR[e.kind] || css("--muted"));
+  EV.list.forEach(e => {
+    const px = tsToPx(chart, e.ts); if (px == null) return;
+    ctx.fillStyle = EV_COLOR[e.kind] || css("--muted");
+    ctx.globalAlpha = .85; ctx.fillRect(px - .75, a.top, 1.5, a.bottom - a.top); ctx.globalAlpha = 1;
+    ctx.beginPath(); ctx.moveTo(px - 4, a.bottom); ctx.lineTo(px + 4, a.bottom); ctx.lineTo(px, a.bottom - 6); ctx.fill();
+    if (hov != null && Math.abs(hov - px) < 6) { near = [e, px]; return; }
+    const [l, r] = span(e, px);
+    if (l > lastRight + 4) { label(e, px); lastRight = r; }      // crowded markers keep their line; point at one to read it
+  });
+  if (near) label(near[0], near[1]);
+  ctx.restore();
+} };
+
+// Threshold lines: chart.$limits = [{ value, axis, color, label }] (alert levels from Settings). Lines outside the axis range are left out.
+const limitLines = { id: "limitLines", afterDatasetsDraw(chart) {
+  const ctx = chart.ctx, a = chart.chartArea;
+  (chart.$limits || []).forEach(l => {
+    const sc = chart.scales[l.axis || "y"]; if (!sc || l.value == null) return;
+    const py = sc.getPixelForValue(l.value); if (py < a.top || py > a.bottom) return;
+    ctx.save(); ctx.strokeStyle = l.color; ctx.lineWidth = 1.5; ctx.setLineDash([6, 4]);
+    ctx.beginPath(); ctx.moveTo(a.left, py); ctx.lineTo(a.right, py); ctx.stroke();
+    ctx.fillStyle = l.color; ctx.font = "600 10px system-ui, sans-serif"; ctx.textBaseline = "bottom";
+    ctx.textAlign = l.axis === "t" ? "right" : "left";
+    ctx.fillText(l.label, l.axis === "t" ? a.right - 4 : a.left + 4, py - 3);
+    ctx.restore(); });
+} };
+
+// Prints the speed on the graph itself: the latest value at the end of each line, the highest
+// value as a ▲ marker, and (optional checkbox) a number every few points along the line.
+const liveLabels = {
+  id: "liveLabels",
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx, area = chart.chartArea, all = document.getElementById("liveNums").checked;
+    ctx.save(); ctx.font = "600 11px system-ui, sans-serif";
+    const lastY = [];
+    chart.data.datasets.forEach((ds, di) => {
+      if (!chart.isDatasetVisible(di)) return;
+      const pts = chart.getDatasetMeta(di).data, vals = ds.raw || ds.data;
+      let li = vals.length - 1;
+      while (li >= 0 && vals[li] == null) li--;
+      if (li < 0) return;
+      ctx.fillStyle = ds.borderColor;
+      const put = (i, text, dy, align) => {
+        ctx.textAlign = align;
+        const x = Math.min(Math.max(pts[i].x, area.left + 30), area.right - (align === "right" ? 0 : 30));
+        ctx.fillText(text, x, Math.max(pts[i].y + dy, area.top + 10));
+      };
+      let peak = li;
+      vals.forEach((v, i) => { if (v != null && v > vals[peak]) peak = i; });
+      if (all) {                                              // roughly 12 labels, never on top of the peak / latest labels
+        const step = Math.max(1, Math.ceil(vals.length / 12));
+        for (let i = step - 1; i < vals.length; i += step)
+          if (vals[i] > 0 && Math.abs(i - peak) >= step && li - i >= step * 1.7) put(i, fmtMbps(vals[i]), -7, "center");
+      }
+      if (vals[peak] > 0) put(peak, "▲ " + fmtMbps(vals[peak]), -8, "center");
+      // latest value, at the right edge
+      let dy = -8;
+      if (lastY.some(y => Math.abs(y - (pts[li].y + dy)) < 15)) dy = 16;   // keep the two labels apart
+      lastY.push(pts[li].y + dy);
+      put(li, "now " + fmtMbps(vals[li]), dy, "right");
+    });
+    ctx.restore();
+  }
+};
+const liveChart = new Chart(document.getElementById("liveChart"), {
+  type: "line",
+  data: { labels: [], datasets: [
+    { label: "Download", data: [], borderColor: css("--accent"), backgroundColor: css("--accent") + "33", fill: true, pointRadius: 0, ...SMOOTH_LINE },
+    { label: "Upload",   data: [], borderColor: css("--up"), backgroundColor: css("--up") + "33", fill: true, pointRadius: 0, ...SMOOTH_LINE },
+  ]},
+  options: { maintainAspectRatio: false, animation: false, layout: { padding: { top: 22, right: 8 } },
+             interaction: { mode: "index", intersect: false },
+             plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMbps((c.dataset.raw || [])[c.dataIndex] ?? c.parsed.y)}` } } },
+             scales: { y: { beginAtZero: true, title: { display: true, text: "Mbps" } },
+                       x: { ticks: { maxTicksLimit: 8 } } } },
+  plugins: [liveLabels, evMarks]
+});
+async function refreshLive() {
+  const rows = await getJSON("/api/live?minutes=" + document.getElementById("liveWindow").value);
+  liveChart.data.labels = rows.map(r => fmtTime(r.ts));
+  liveChart.$ts = rows.map(r => r.ts);
+  liveChart.data.datasets[0].raw = rows.map(r => +r.rx_mbps.toFixed(2));
+  liveChart.data.datasets[1].raw = rows.map(r => +r.tx_mbps.toFixed(2));
+  liveChart.data.datasets[0].data = smoothSeries(liveChart.data.datasets[0].raw);
+  liveChart.data.datasets[1].data = smoothSeries(liveChart.data.datasets[1].raw);
+  const now = rows[rows.length - 1];                          // legend shows the current speed too
+  const rxB = rows.reduce((a, r) => a + r.rx_bytes, 0), txB = rows.reduce((a, r) => a + r.tx_bytes, 0);   // volume moved in this window
+  liveChart.data.datasets[0].label = now ? `Download · ${fmtMbps(now.rx_mbps)} · ${fmtGB(rxB / 1e9)} moved` : "Download";
+  liveChart.data.datasets[1].label = now ? `Upload · ${fmtMbps(now.tx_mbps)} · ${fmtGB(txB / 1e9)} moved` : "Upload";
+  liveChart.update();
+  document.getElementById("liveStamp").textContent = `— updated ${new Date().toLocaleTimeString([], {timeZone: TZ})} · in this window: ↓ ${fmtGB(rxB / 1e9)}  ↑ ${fmtGB(txB / 1e9)}`;
+}
+document.getElementById("liveWindow").onchange = refreshLive;
+document.getElementById("liveNums").onchange = () => liveChart.update();
+
+/* ---------- weekly: stacked bars, total printed above each bar ---------- */
+let weekData = [];
+const barTotals = {
+  id: "barTotals",
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx, top = chart.getDatasetMeta(1);   // upload dataset = top of the stack
+    ctx.save();
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillStyle = css("--text");
+    top.data.forEach((bar, i) => {
+      if (weekData[i] && !weekData[i].future) ctx.fillText(fmtGB(weekData[i].total_gb), bar.x, bar.y - 6);
+    });
+    ctx.restore();
+  }
+};
+const weekChart = new Chart(document.getElementById("weekChart"), {
+  type: "bar",
+  data: { labels: [], datasets: [
+    { label: "Download", data: [], backgroundColor: [] },
+    { label: "Upload",   data: [], backgroundColor: [] },
+  ]},
+  options: {
+    maintainAspectRatio: false,
+    layout: { padding: { top: 22 } },
+    interaction: { mode: "index", intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: { callbacks: {
+        label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
+        footer: items => "Total: " + fmtGB(items.reduce((a, c) => a + c.parsed.y, 0)),
+      }},
+    },
+    scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } },
+  },
+  plugins: [barTotals],
+});
+async function refreshWeek() {
+  const view = document.getElementById("weekView").value;
+  weekData = await getJSON("/api/week?view=" + view);
+  const fd = d => new Date(d + "T00:00:00").toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" });
+  document.getElementById("weekRange").textContent = `${fd(weekData[0].date)} – ${fd(weekData[6].date)}`;
+  weekChart.data.labels = weekData.map(d => `${d.weekday} ${d.date.slice(5)}`);
+  weekChart.data.datasets[0].data = weekData.map(d => d.rx_gb);
+  weekChart.data.datasets[1].data = weekData.map(d => d.tx_gb);
+  weekChart.data.datasets[0].backgroundColor = weekData.map(d => colorOf(d.date));
+  weekChart.data.datasets[1].backgroundColor = weekData.map(d => colorOf(d.date) + "77");
+  weekChart.update();
+  const sum = k => weekData.reduce((a, d) => a + d[k], 0);
+  document.getElementById("weekStats").innerHTML =
+    `<div class="stat"><b>${fmtGB(sum("total_gb"))}</b><span class="sub">${view === "rolling" ? "total, last 7 days" : view === "last" ? "total, last week" : "total this week so far"}</span></div>
+     <div class="stat"><b>${fmtGB(sum("rx_gb"))}</b><span class="sub">downloaded</span></div>
+     <div class="stat"><b>${fmtGB(sum("tx_gb"))}</b><span class="sub">uploaded</span></div>`;
+  buildChips();
+}
+
+/* ---------- per-day hourly comparison ---------- */
+const selected = new Set();
+let firstBuild = true;
+function buildChips() {
+  const box = document.getElementById("dayChips");
+  const avail = weekData.filter(d => !d.future);                       // days that have not happened yet have nothing to compare
+  for (const d of [...selected]) if (!avail.some(a => a.date === d)) selected.delete(d);
+  if (firstBuild || !selected.size) { avail.slice(-1).forEach(d => selected.add(d.date)); firstBuild = false; }
+  box.innerHTML = "";
+  avail.forEach(d => {
+    const chip = document.createElement("span");
+    chip.className = "day-chip" + (selected.has(d.date) ? " on" : "");
+    chip.style.setProperty("--c", colorOf(d.date));
+    chip.textContent = `${d.weekday} ${d.date.slice(5)}`;
+    chip.onclick = () => {
+      selected.has(d.date) ? selected.delete(d.date) : selected.add(d.date);
+      buildChips(); refreshHourly();
+    };
+    box.appendChild(chip);
+  });
+}
+
+// prints the value above every non-zero point (toggle with the checkbox)
+const pointValues = {
+  id: "pointValues",
+  afterDatasetsDraw(chart) {
+    if (!document.getElementById("showNums").checked) return;
+    const ctx = chart.ctx;
+    ctx.save();
+    ctx.font = "600 11px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    chart.data.datasets.forEach((ds, di) => {
+      ctx.fillStyle = ds.borderColor;
+      chart.getDatasetMeta(di).data.forEach((pt, i) => {
+        const v = ds.data[i];
+        if (v) ctx.fillText(fmtMB(v), pt.x, pt.y - 8);
+      });
+    });
+    ctx.restore();
+  }
+};
+const hours = [...Array(24).keys()].map(h => String(h).padStart(2, "0") + ":00");
+const hourChart = new Chart(document.getElementById("hourChart"), {
+  type: "line",
+  data: { labels: hours, datasets: [] },
+  options: {
+    maintainAspectRatio: false,
+    layout: { padding: { top: 18 } },
+    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMB(c.parsed.y)}` } } },
+    scales: { y: { beginAtZero: true, title: { display: true, text: "MB per hour" } } },
+  },
+  plugins: [pointValues],
+});
+
+/* ---------- chart style for the hourly chart: line / rounded bars / 24-hour round chart / donut (choice is remembered in this browser) ---------- */
+const HOUR_STACK = false;                       // true: bars stack (one segment per device); false: bars sit side by side (one per day)
+let hourStyle = "line", hourRound = null, hourRoundKind = "";
+try { hourStyle = localStorage.getItem("mtHourStyle") || "line"; } catch (e) {}
+document.getElementById("hourStyle").value = hourStyle = ["line", "bars", "clock", "donut"].includes(hourStyle) ? hourStyle : "line";
+// hovering a donut slice: it pops out, the others fade, and its name + amount is printed in the middle
+function donutHover(e, els, chart) {
+  const ds = chart.data.datasets[0], base = ds.baseColors || [], i = els.length ? els[0].index : -1, hex = /^#[0-9a-f]{6}$/i;
+  chart.canvas.style.cursor = i < 0 ? "default" : "pointer";
+  const want = base.map((c, k) => i < 0 || k === i || !hex.test(c) ? c : c + "55");
+  if (ds.backgroundColor.join() !== want.join()) { ds.backgroundColor = want; chart.update("none"); }
+  const c = document.getElementById("hourCenter");
+  c.innerHTML = i < 0 ? c.dataset.total || "" :
+    `<b style="font-size:1.5rem;color:${base[i]}">${fmtMB(ds.data[i])}</b><b>${esc(String(chart.data.labels[i]))}</b><span class="sub">${(ds.data[i] / (ds.data.reduce((a, v) => a + v, 0) || 1) * 100).toFixed(1)}%</span>`;
+}
+function applyHourStyle() {
+  const style = hourStyle, round = style === "clock" || style === "donut", sets = hourChart.data.datasets;
+  document.getElementById("hourBox").hidden = round;
+  document.getElementById("hourRoundBox").hidden = !round;
+  for (const id of ["hzNav", "hzRange"]) { const e = document.getElementById(id); if (e) e.hidden = round; }
+  const zc = document.getElementById("hzPanL"); if (zc) zc.parentElement.hidden = round;          // zoom buttons only make sense on the bar/line views
+  if (!round) {
+    const bars = style === "bars";
+    if (bars) sets.forEach(ds => { ds.type = "bar"; ds.borderRadius = 6; ds.borderSkipped = false; ds.backgroundColor = ds.borderColor; ds.borderWidth = 0; delete ds.borderDash; });
+    const x = hourChart.options.scales.x = hourChart.options.scales.x || {}; x.offset = bars;
+    if (HOUR_STACK) { x.stacked = bars; hourChart.options.scales.y.stacked = bars; }
+    hourChart.update();
+    return;
+  }
+  const tot = hours.map((_, i) => sets.reduce((a, s) => a + (s.data[i] || 0), 0));
+  if (hourRound && hourRoundKind !== style) { hourRound.destroy(); hourRound = null; }
+  if (!hourRound) {
+    hourRoundKind = style;
+    hourRound = new Chart(document.getElementById("hourRound"), style === "clock" ? {
+      type: "polarArea", data: { labels: hours, datasets: [{ data: [], backgroundColor: [], borderColor: css("--card"), borderWidth: 1 }] },
+      options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${hours[c.dataIndex]}: ${fmtMB(c.parsed.r)}` } } },
+        scales: { r: { ticks: { display: false }, grid: { color: css("--border") }, angleLines: { display: false },
+          pointLabels: { display: true, centerPointLabels: true, font: { size: 11 }, callback: (l, i) => i % 3 ? "" : l.slice(0, 2) } } } }
+    } : {
+      type: "doughnut", data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 3, borderColor: css("--card"), borderRadius: 6, spacing: 2, hoverOffset: 14 }] },
+      options: { maintainAspectRatio: false, cutout: "68%", onHover: donutHover, plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.label}: ${fmtMB(c.parsed)}` } } } }
+    });
+  }
+  const ds = hourRound.data.datasets[0], center = document.getElementById("hourCenter");
+  if (style === "clock") {
+    const mx = Math.max(1, ...tot), acc = css("--accent");
+    ds.data = tot; ds.backgroundColor = tot.map(v => acc + Math.round((.25 + .75 * v / mx) * 255).toString(16).padStart(2, "0"));
+    center.innerHTML = "";
+  } else {
+    const per = sets.map(s => s.data.reduce((a, v) => a + (v || 0), 0));
+    hourRound.data.labels = sets.map(s => s.short || s.label);
+    ds.data = per; ds.baseColors = sets.map(s => s.borderColor); ds.backgroundColor = ds.baseColors.slice();
+    center.dataset.total = center.innerHTML = `<b style="font-size:1.4rem">${fmtMB(per.reduce((a, v) => a + v, 0))}</b><span class="sub">${"selected days"}</span>`;
+  }
+  hourRound.update();
+}
+document.getElementById("hourStyle").onchange = e => {
+  hourStyle = e.target.value;
+  try { localStorage.setItem("mtHourStyle", hourStyle); } catch (err) {}
+  refreshHourly();
+};
+
+async function refreshHourly() {
+  const dir = document.getElementById("direction").value;
+  const dates = [...selected].sort();
+  const days = await Promise.all(dates.map(d => getJSON("/api/hourly?date=" + d)));
+
+  // graph
+  const datasets = [];
+  days.forEach(r => {
+    const c = colorOf(r.date), name = `${weekdayOf(r.date)} ${r.date.slice(5)}`;
+    const base = { borderColor: c, backgroundColor: c, ...SMOOTH_LINE, pointRadius: 2 };
+    if (dir === "total") datasets.push({ ...base, short: name, label: `${name}: ${fmtMB(r.day_total_mb)}`, data: r.total_mb, borderWidth: 3 });
+    if (dir === "rx" || dir === "both") datasets.push({ ...base, short: name + " ↓", label: `${name} ↓ ${fmtMB(r.day_rx_mb)}`, data: r.rx_mb });
+    if (dir === "tx" || dir === "both") datasets.push({ ...base, short: name + " ↑", label: `${name} ↑ ${fmtMB(r.day_tx_mb)}`, data: r.tx_mb, borderDash: dir === "both" ? [6, 4] : [] });
+  });
+  hourChart.data.datasets = datasets;
+  applyHourStyle();
+
+  // summary cards: download + upload = total, per selected day (and combined if several)
+  const card = (title, color, rx, tx, cls = "") =>
+    `<div class="day-card ${cls}" style="--c:${color}">
+       <div class="title">${title}</div>
+       <div class="big">${fmtMB(rx + tx)}</div>
+       <div class="sub">download + upload</div>
+       <div class="row"><span>↓ Download</span><b>${fmtMB(rx)}</b></div>
+       <div class="row"><span>↑ Upload</span><b>${fmtMB(tx)}</b></div>
+     </div>`;
+  let html = days.map(r => card(`${weekdayOf(r.date)} ${r.date.slice(5)}`, colorOf(r.date), r.day_rx_mb, r.day_tx_mb)).join("");
+  if (days.length > 1) {
+    const rx = days.reduce((a, r) => a + r.day_rx_mb, 0), tx = days.reduce((a, r) => a + r.day_tx_mb, 0);
+    html += card(`All ${days.length} selected days`, css("--muted"), rx, tx, "combined");
+  }
+  document.getElementById("daySummary").innerHTML = html;
+}
+document.getElementById("direction").onchange = refreshHourly;
+document.getElementById("showNums").onchange = () => hourChart.update();
+
+const RF = {live:5,totals:30,now:5,usage:30,wanip:1800,health:30,latency:30,dns:60,quality:60,ifaces:15,ifchart:30,disk:60,heat:300,outages:60};
+fetch("/api/info").then(r => r.json()).then(i => Object.assign(RF, i.refresh || {})).catch(() => {});   // seconds; edited in Settings
+const every = (key, fn) => { const next = () => setTimeout(async () => { try { await fn(); } catch (e) { console.error(e); } next(); }, Math.max(2, RF[key]) * 1000); next(); };
+
+/* ---------- boot ---------- */
+(async () => {
+  // Timers start first, so one failed request can never stop the page from updating itself.
+  const safe = fn => async () => { try { await fn(); } catch (e) { console.error(e); } };
+  document.getElementById("weekView").onchange = safe(async () => {
+    try { localStorage.setItem("mtWeekView", document.getElementById("weekView").value); } catch (e) {}
+    await refreshWeek(); await refreshHourly();
+  });
+  const live = safe(refreshLive), totals = safe(async () => { await refreshWeek(); await refreshHourly(); });
+  every("live", live);
+  every("totals", totals);
+  try {
+    const info = await getJSON("/api/info");
+    document.getElementById("info").textContent = `${info.router} · ${info.interface} · sampling every ${info.poll_seconds}s`;
+  } catch (e) { console.error(e); }
+  await totals();
+  await live();
+})();
+</script>
+<script>
+/* ---------- extras: health, cycle, comparison, peaks, heatmap, outages ---------- */
+const fmtDur = s => { s = Math.round(s); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s}s`; };
+const fmtDT = ts => ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", timeZone: TZ }) : "-";
+const delta = p => p == null ? '<span class="sub">n/a</span>' : `<span class="delta ${p > 0 ? "up" : "down"}">${p > 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`;
+const tile = (label, big, sub = "", extra = "") => `<div class="tile" data-tid="${String(label).replace(/<[^>]*>/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")}"><span class="sub">${label}</span><b>${big}</b>${sub ? `<span class="sub">${sub}</span>` : ""}${extra}</div>`;
+
+async function loadHealthTiles(series) {
+  const h = series.now || {};
+  const bar = (v, hot) => v == null ? "" : `<div class="meter"><i class="${v >= hot ? "hot" : v >= hot * .75 ? "mid" : ""}" style="width:${Math.min(100, v)}%"></i></div>`;
+  document.getElementById("healthTiles").innerHTML = h.ts ?
+    tile("Router CPU", h.cpu == null ? "-" : h.cpu + "%", "", bar(h.cpu, 85)) +
+    tile("Memory used", h.mem_pct == null ? "-" : h.mem_pct + "%",
+         h.mem_total ? `${((h.mem_used ?? h.mem_total * h.mem_pct / 100) / 1048576).toFixed(0)} MB of ${(h.mem_total / 1048576).toFixed(0)} MB` : "", bar(h.mem_pct, 90)) +
+    tile("Temperature", h.temp == null ? "-" : h.temp.toFixed(1) + " °C", h.temp == null ? "not reported" : "") +
+    tile("Router uptime", h.uptime == null ? "-" : fmtDur(h.uptime), "") : "";
+  document.getElementById("healthDescr").textContent = h.descr || "";
+}
+let healthChart;
+async function refreshHealth() {
+  try {
+    const r = await getJSON("/api/health?minutes=" + document.getElementById("healthWindow").value);
+    loadHealthTiles(r);
+    if (!healthChart) healthChart = new Chart(document.getElementById("healthChart"), {
+      type: "line", data: { labels: [], datasets: [
+        { label: "CPU %", data: [], borderColor: css("--accent"), pointRadius: 0, ...SMOOTH_LINE, borderWidth: 2 },
+        { label: "Memory %", data: [], borderColor: css("--accent2"), pointRadius: 0, ...SMOOTH_LINE, borderWidth: 2 },
+        { label: "Temp °C", data: [], borderColor: "#f58231", pointRadius: 0, ...SMOOTH_LINE, borderWidth: 2, yAxisID: "t" } ] },
+      options: { maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
+        plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${(c.dataset.raw || [])[c.dataIndex] ?? c.formattedValue}` } } },
+        scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: "%" } },
+                  t: { position: "right", grid: { display: false }, title: { display: true, text: "°C" } }, x: { ticks: { maxTicksLimit: 8 } } } },
+      plugins: [limitLines, evMarks] });
+    const ser = r.series, al = r.alert || {};
+    healthChart.$ts = ser.map(p => p.ts);
+    healthChart.$limits = al.on ? [
+      { value: al.cpu, color: css("--accent"), label: `CPU alert at ${al.cpu}%` },
+      { value: al.temp, axis: "t", color: "#f58231", label: `temperature alert at ${al.temp} °C` } ] : [];
+    healthChart.data.labels = ser.map(p => fmtTime(p.ts));
+    [ser.map(p => p.cpu), ser.map(p => p.mem_pct), ser.map(p => p.temp)].forEach((raw, i) => {
+      healthChart.data.datasets[i].raw = raw; healthChart.data.datasets[i].data = smoothSeries(raw); });
+    healthChart.update();
+  } catch (e) { console.error(e); }
+}
+document.getElementById("healthWindow").onchange = refreshHealth;
+
+/* ---------- SNMP connection tile ---------- */
+async function refreshSnmp() {
+  const st = document.getElementById("snmpState"), det = document.getElementById("snmpDetail"), poll = document.getElementById("snmpPoll");
+  let r;
+  try { r = await getJSON("/api/snmp/test"); }
+  catch (e) { st.innerHTML = '<i class="snmpDot bad"></i>No answer from the app'; det.textContent = String(e.message || e); poll.textContent = ""; return; }
+  const ago = ts => fmtDur(Math.max(0, r.now - ts)) + " ago";
+  st.innerHTML = r.ok ? `<i class="snmpDot ok"></i>OK <span class="snmpMs">${r.ms} ms</span>` : '<i class="snmpDot bad"></i>Failed';
+  det.innerHTML = r.ok
+    ? `${r.sys_name ? `<span class="snmpName">${esc(r.sys_name)}</span> · ` : ""}SNMP v${esc(r.version)} · ${esc(r.target)}${r.uptime != null ? ` · router up ${fmtDur(r.uptime)}` : ""}`
+    : `<span class="snmpErr">${esc(r.error)}</span> · SNMP v${esc(r.version)} · ${esc(r.target)}`;
+  const stale = r.poll_last_ok && r.now - r.poll_last_ok > Math.max(30, r.poll_seconds * 3);
+  poll.innerHTML = !r.poll_last_ok
+    ? (r.poll_error ? `WAN poller: <span class="snmpErr">${esc(r.poll_error)}</span>` : "WAN poller: starting…")
+    : `WAN poller: last good read ${ago(r.poll_last_ok)}${stale ? ' <span class="badge warn">stale</span>' : ""}` +
+      (r.poll_error && r.poll_error_ts > r.poll_last_ok ? ` · last error: <span class="snmpErr">${esc(r.poll_error)}</span>` : "");
+}
+document.getElementById("snmpTest").onclick = async e => {
+  const b = e.target; b.disabled = true; b.textContent = "Testing…";
+  try { await refreshSnmp(); } finally { b.disabled = false; b.textContent = "Test now"; }
+};
+
+let WANIP = {};
+const ipLog = h => (h || []).length ? `<div class="ipLog">${h.map((x, i) =>
+  `<div class="${i ? "ipOld" : "ipNew"}"><span>${esc(x.ip)}</span><span>${i ? "from " : "since "}${new Date(x.ts * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ })}</span></div>`).join("")}</div>` : "";
+async function refreshWanIp() {
+  try { WANIP = await getJSON("/api/wan/ip"); document.getElementById("wanIpTiles").innerHTML = `<div class="tile" data-tid="nat-addresses"><span class="sub">NAT Addresses</span>
+           <div class="sub" style="margin-top:8px">External NAT address</div><b>${esc(WANIP.wan_ip) || "-"}</b>${ipLog(WANIP.history)}
+           <div class="sub" style="margin-top:12px">Internal NAT address</div><b>${esc(WANIP.int_ip) || "-"}</b>${ipLog(WANIP.int_history)}</div>`; } catch (e) { console.error(e); }
+}
+
+async function refreshUsage() {
+  try {
+    const [s, pk] = await Promise.all([getJSON("/api/wan/summary"), getJSON("/api/peak")]);
+    const c = s.cycle, t = s.today;
+    const capBar = c.cap_gb ? `<div class="meter"><i class="${c.cap_pct >= 100 ? "hot" : c.cap_pct >= 80 ? "mid" : ""}" style="width:${Math.min(100, c.cap_pct)}%"></i></div>` : "";
+    const projWarn = c.cap_gb && c.projected_gb && c.projected_gb > c.cap_gb ? ' <span class="badge warn">over cap</span>' : "";
+    document.getElementById("usageTiles").innerHTML =
+      tile("Billing cycle", fmtGB(c.used_gb),
+           c.cap_gb ? `${c.cap_pct}% of ${c.cap_gb} GB · ${c.days_left} days left` : `since ${c.start} · ${c.days_left} days left`, capBar) +
+      tile("Projected for the cycle", c.projected_gb ? fmtGB(c.projected_gb) + projWarn : "-",
+           `previous cycle: ${fmtGB(c.previous_gb)}`) +
+      tile("Today", fmtGB(t.gb), `<span>vs yesterday (same time) ${delta(t.vs_yesterday_pct)}</span> &nbsp; <span>vs last week ${delta(t.vs_last_week_pct)}</span>`) +
+      tile("Peak download today", pk.rx_mbps + " Mbps", pk.rx_ts ? "at " + fmtTime(pk.rx_ts) : "") +
+      tile("Peak upload today", pk.tx_mbps + " Mbps", pk.tx_ts ? "at " + fmtTime(pk.tx_ts) : "");
+  } catch (e) { console.error(e); }
+}
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const HM = { metric: "total", sel: null };
+const HM_STOPS = [[253, 230, 138], [251, 146, 60], [239, 68, 68], [127, 29, 29]];     // yellow -> orange -> red -> dark red
+const hmColor = t => {
+  if (t <= 0) return null;
+  const x = Math.min(0.999, t) * (HM_STOPS.length - 1), i = Math.floor(x), f = x - i;
+  return `rgb(${HM_STOPS[i].map((a, k) => Math.round(a + (HM_STOPS[i + 1][k] - a) * f))})`;
+};
+// colours are on a square-root scale so quiet hours stay visible next to the busiest ones
+const hmT = (v, max) => Math.sqrt(Math.max(0, v) / max);
+const hmShort = (v, unit) => unit === "Mbps" ? (v <= 0 ? "" : v >= 10 ? v.toFixed(0) : v.toFixed(1))
+  : v <= 0 ? "" : v >= 1000 ? (v / 1000).toFixed(1) + "G" : v >= 10 ? Math.round(v) + "M" : v.toFixed(1) + "M";
+const hmFull = (v, unit) => unit === "Mbps" ? fmtMbps(v) : fmtMB(v);
+// "1.32 GB · peak 94 Mbps" (or "94 Mbps · 1.32 GB moved"): the main value plus the other measure for the same slot
+const hmBoth = (v, alt, unit, altUnit) => !alt ? hmFull(v, unit)
+  : unit === "MB" ? `${hmFull(v, unit)} · peak ${fmtMbps(alt)}` : `${fmtMbps(v)} peak · ${fmtMB(alt)} moved`;
+const hmSlot = s => `${DAYS[s.weekday]} ${String(s.hour).padStart(2, "0")}:00`;
+const hmParams = () => new URLSearchParams({ metric: HM.metric, measure: document.getElementById("hmMeasure").value,
+  mode: document.getElementById("hmMode").value, days: document.getElementById("hmDays").value, device: hmDevices().join(",") });
+
+function hmFillModes() {
+  const speed = document.getElementById("hmMeasure").value === "speed", sel = document.getElementById("hmMode"), keep = sel.value || "avg";
+  sel.innerHTML = speed ? '<option value="avg">Average of hourly peaks</option><option value="total">Highest in the period</option>'
+                        : '<option value="avg">Average per hour</option><option value="total">Total over the period</option>';
+  sel.value = keep;
+}
+
+function renderHeat(r) {
+  const max = Math.max(...r.grid.flat(), 0.0001), rmax = Math.max(...r.row_totals, 0.0001), cmax = Math.max(...r.col_totals, 0.0001);
+  const nw = (dowNow() + 6) % 7, nh = hourNow(), u = r.unit;
+  const pk = r.busiest;
+  let h = "<span></span>" + [...Array(24).keys()].map(x => `<span class="hh ${x === nh ? "nowh" : ""}">${String(x).padStart(2, "0")}</span>`).join("")
+        + `<span class="hh">${u === "MB" ? "Day total" : "Day peak"}</span>`;
+  const order = [...Array(7).keys()].map(i => ((r.week_start ?? 0) + i) % 7);       // rows start on your first day of the week
+  order.forEach(w => {
+    const row = r.grid[w];
+    h += w === nw ? `<span class="lbl today" title="Today">${DAYS[w]}<small>today</small></span>` : `<span class="lbl">${DAYS[w]}</span>`;
+    row.forEach((v, x) => {
+      const t = hmT(v, max), bg = hmColor(t);
+      const cls = ["hmc", w === nw ? "trow" : "", pk && pk.weekday === w && pk.hour === x ? "peak" : "", w === nw && x === nh ? "nowc" : "",
+                   HM.sel && HM.sel[0] === w && HM.sel[1] === x ? "sel" : ""].join(" ");
+      h += `<span class="${cls}" data-w="${w}" data-h="${x}" style="${bg ? `background:${bg};color:${t > .55 ? "#fff" : "#3b2a05"}` : ""}"
+             title="${DAYS[w]} ${String(x).padStart(2, "0")}:00 — ${hmBoth(v, r.alt_grid[w][x], u, r.alt_unit)}">${hmShort(v, u)}</span>`;
+    });
+    h += `<span class="rt ${w === nw ? "trow" : ""}" title="${DAYS[w]}"><i style="width:${r.row_totals[w] / rmax * 100}%"></i><b>${hmFull(r.row_totals[w], u)}</b></span>`;
+  });
+  h += `<span class="lbl">${u === "MB" ? "Hour total" : "Hour peak"}</span>` + r.col_totals.map((v, x) =>
+    `<span class="ct" title="${String(x).padStart(2, "0")}:00 — ${hmFull(v, u)}"><i style="height:${v / cmax * 100}%"></i></span>`).join("") + "<span></span>";
+  document.getElementById("hm").innerHTML = h;
+
+  const grad = HM_STOPS.map((c, i) => `rgb(${c}) ${(i / (HM_STOPS.length - 1) * 100).toFixed(0)}%`).join(", ");
+  document.getElementById("hmLegend").innerHTML = `<div><div class="scale" style="background:linear-gradient(90deg, ${grad})"></div>
+    <div class="ticks"><span>0</span><span>${hmFull(max * .25, u)}</span><span>${hmFull(max, u)}</span></div></div>
+    <span>colour scale (${u === "MB" ? "per hour" : "peak speed"}) · <b style="color:var(--text)">outlined</b> = busiest · <span style="color:var(--accent)">dotted</span> = now · <span style="color:var(--accent)">framed row</span> = today</span>`;
+
+  const who = r.device_name ? `Device: <b>${esc(r.device_name)}</b>` : "All WAN traffic";
+  document.getElementById("hmSummary").innerHTML =
+    (pk ? `<div>🔥 Busiest: <b>${hmSlot(pk)}</b> — ${hmBoth(pk.value, pk.alt, u, r.alt_unit)}</div>` : "<div>Not enough data yet</div>") +
+    (r.quietest && pk ? `<div>😴 Quietest: <b>${hmSlot(r.quietest)}</b> — ${hmBoth(r.quietest.value, r.quietest.alt, u, r.alt_unit)}</div>` : "") +
+    (r.evening_pct != null ? `<div>🌙 Evenings (18:00–24:00) use <b>${r.evening_pct}%</b> of the traffic</div>` : "") +
+    `<div class="sub">${who} · ${r.days === 1 ? "today" : `last ${r.days} days`}</div>`;
+  document.getElementById("hmTop").innerHTML = r.top.length ? r.top.map(s => `<li>${hmSlot(s)} <b>${hmBoth(s.value, s.alt, u, r.alt_unit)}</b></li>`).join("") : '<li class="sub">No data yet</li>';
+  document.getElementById("hmSub").textContent = r.days < +document.getElementById("hmDays").value
+    ? `Speed history is only kept for ${r.days} days, so that period was shortened. Click any square for details.`
+    : "When your network is busiest. Click any square for the details of that hour.";
+}
+
+async function refreshHeat() {
+  try { renderHeat(await getJSON("/api/wan/heatmap?" + hmParams())); } catch (e) { console.error(e); }
+}
+
+async function showDrill(w, x) {
+  HM.sel = [w, x];
+  const el = document.getElementById("hmDrill");
+  try {
+    const p = hmParams(); p.set("weekday", w); p.set("hour", x);
+    const r = await getJSON("/api/wan/heatmap/slot?" + p), u = r.unit, max = Math.max(...r.items.map(i => i.value), 0.0001);
+    el.innerHTML = `<div class="hm-drill"><div class="controls" style="margin:0 0 6px"><b>${DAYS[w]} ${String(x).padStart(2, "0")}:00 — each week</b>
+      <span class="spacer"></span><button id="hmClose">Close</button></div>` +
+      (r.items.length ? r.items.map(i => `<div class="row"><span>${new Date(i.date + "T00:00:00").toLocaleDateString([], { day: "numeric", month: "short" })}</span>
+        <div class="bar"><i style="width:${i.value / max * 100}%"></i></div><b>${hmBoth(i.value, i.alt, u, r.alt_unit)}</b></div>`).join("") : '<div class="sub">No data for this slot</div>') + "</div>";
+    document.getElementById("hmClose").onclick = () => { HM.sel = null; el.innerHTML = ""; refreshHeat(); };
+    refreshHeat();
+  } catch (e) { console.error(e); }
+}
+
+document.getElementById("hm").onclick = e => {
+  const c = e.target.closest(".hmc"); if (c) showDrill(+c.dataset.w, +c.dataset.h);
+};
+document.getElementById("hmMetric").onclick = e => {
+  const v = e.target.dataset.v; if (!v) return;
+  HM.metric = v; document.querySelectorAll("#hmMetric button").forEach(b => b.classList.toggle("on", b === e.target));
+  HM.sel = null; document.getElementById("hmDrill").innerHTML = ""; refreshHeat();
+};
+document.getElementById("hmMeasure").onchange = () => { hmFillModes(); HM.sel = null; document.getElementById("hmDrill").innerHTML = ""; refreshHeat(); };
+for (const id of ["hmMode", "hmDays"]) document.getElementById(id).onchange = () => { HM.sel = null; document.getElementById("hmDrill").innerHTML = ""; refreshHeat(); };
+hmFillModes();
+/* device picker: tick one or more devices to add them together; none ticked = the whole WAN */
+const hmDevices = () => [...document.querySelectorAll("#hmDevList input:checked")].map(i => i.value);
+function hmDevChanged() {
+  const sel = [...document.querySelectorAll("#hmDevList input:checked")], n = sel.length;
+  document.getElementById("hmDevSum").textContent = !n ? "All traffic (WAN)" : n === 1 ? sel[0].dataset.name : `${n} devices together`;
+  HM.sel = null; document.getElementById("hmDrill").innerHTML = ""; refreshHeat();
+}
+getJSON("/api/devices/known").then(list => {
+  document.getElementById("hmDevList").innerHTML = list.map(d =>
+    `<label><input type="checkbox" value="${esc(d.mac)}" data-name="${esc(d.name)}"> ${esc(d.name)}</label>`).join("");
+  document.getElementById("hmDevList").onchange = hmDevChanged;
+}).catch(() => {});
+document.getElementById("hmDevAll").onclick = () => {
+  document.querySelectorAll("#hmDevList input").forEach(i => i.checked = false); hmDevChanged();
+};
+document.addEventListener("click", e => { const b = document.getElementById("hmDevBox"); if (b.open && !b.contains(e.target)) b.open = false; });
+
+async function refreshOutages() {
+  try {
+    const r = await getJSON("/api/outages?days=30");
+    document.getElementById("outSummary").textContent = r.count ? `— ${r.count} in 30 days, ${fmtDur(r.total_seconds)} total` : "— none in the last 30 days";
+    document.getElementById("outRows").innerHTML = r.outages.length ? r.outages.map(o => `<tr>
+      <td>${fmtDT(o.start)}</td><td>${o.ongoing ? '<span class="badge warn">ongoing</span>' : fmtDT(o.end)}</td><td class="num">${fmtDur(o.seconds)}</td></tr>`).join("")
+      : '<tr class="empty-row"><td colspan="3">No outages recorded</td></tr>';
+  } catch (e) { console.error(e); }
+}
+
+
+let latChart, LAT = { ov: null, detail: null, zoom: null };        // zoom = { from, to } in unix time, or null for the whole window
+const latFmt = (ts, long) => { const d = new Date(ts * 1000), t = fmtTime(ts);
+  return long ? `${d.toLocaleDateString([], { day: "numeric", month: "short", timeZone: TZ })} ${t}` : t; };
+const latColors = () => [css("--accent"), css("--ok")];
+
+// red / amber bands behind the line where pings were lost, drawn on the real time axis
+const latBands = { id: "latBands", beforeDatasetsDraw(chart) {
+  const d = LAT.detail || LAT.ov; if (!d) return;
+  const { ctx, chartArea: ca, scales: { x } } = chart, w = Math.max(d.bucket, d.interval || 30);
+  ctx.save();
+  d.targets.filter(t => t.enabled).forEach(t => t.series.forEach(p => {
+    if (!p.worst || p.worst <= 0 || p.worst >= 100) return;                      // partial loss only; full outages are drawn below
+    const x0 = Math.max(ca.left, x.getPixelForValue(p.ts)), x1 = Math.min(ca.right, x.getPixelForValue(p.ts + w));
+    if (x1 <= ca.left || x0 >= ca.right) return;
+    ctx.fillStyle = "rgba(245,158,11,.20)";
+    ctx.fillRect(x0, ca.top, Math.max(2, x1 - x0), ca.bottom - ca.top);
+  }));
+  // outages: soft red band over the whole span, thin edge lines, and a small duration label on top.
+  // "no replies" = solid tint; "no data recorded" = diagonal hatching.
+  const hatch = (() => { const c = document.createElement("canvas"); c.width = c.height = 8; const g = c.getContext("2d");
+    g.strokeStyle = "rgba(217,45,32,.35)"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(0, 8); g.lineTo(8, 0); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(6, 10); g.lineTo(10, 6); g.stroke();
+    return ctx.createPattern(c, "repeat"); })();
+  d.targets.filter(t => t.enabled).forEach(t => (t.outages || []).forEach(o => {
+    const x0 = Math.max(ca.left, x.getPixelForValue(o.start)), x1 = Math.min(ca.right, x.getPixelForValue(o.end));
+    if (x1 <= ca.left || x0 >= ca.right) return;
+    const wd = Math.max(3, x1 - x0), h = ca.bottom - ca.top;
+    ctx.fillStyle = "rgba(217,45,32,.13)"; ctx.fillRect(x0, ca.top, wd, h);
+    if (o.kind !== "down") { ctx.fillStyle = hatch; ctx.fillRect(x0, ca.top, wd, h); }
+    ctx.fillStyle = "rgba(217,45,32,.75)";
+    ctx.fillRect(x0, ca.top, 1.5, h); if (wd > 4) ctx.fillRect(x0 + wd - 1.5, ca.top, 1.5, h);      // edge lines
+    ctx.fillRect(x0, ca.top, wd, 2);                                                                  // top cap
+    ctx.save(); ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    const txt = o.ongoing ? "ongoing · " + fmtDur(o.seconds) : fmtDur(o.seconds), pw = ctx.measureText(txt).width + 12;
+    if (wd >= pw + 6) {                                                                               // label only when it fits inside the band
+      const px = x0 + (wd - pw) / 2, py = ca.top + 6;
+      ctx.fillStyle = "#d92d20"; ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(px, py, pw, 17, 8.5); else ctx.rect(px, py, pw, 17);
+      ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(txt, x0 + wd / 2, py + 9);
+    }
+    ctx.restore();
+  }));
+  ctx.restore();
+} };
+
+function latDatasets(d) {
+  const colors = latColors(), gap = Math.max(3 * d.bucket, 2.5 * (d.interval || 30));
+  return d.targets.filter(t => t.enabled).map(t => {
+    const pts = []; let prev = null;
+    t.series.forEach(p => {
+      if (prev !== null && p.ts - prev > gap) pts.push({ x: prev + 1, y: null });          // nothing recorded here: break the line
+      pts.push({ x: p.ts, y: p.worst >= 100 || p.avg == null ? null : p.avg, loss: p.loss, worst: p.worst, max: p.max });
+      prev = p.ts;
+    });
+    return { label: `${t.name} (${t.host})`, borderColor: colors[t.id], backgroundColor: colors[t.id], borderWidth: 2, ...SMOOTH_LINE, data: pts };
+  });
+}
+
+function latDraw() {
+  const d = LAT.detail || LAT.ov; if (!d) return;
+  const from = LAT.zoom ? LAT.zoom.from : d.from, to = LAT.zoom ? LAT.zoom.to : d.to, long = to - from > 86400;
+  if (!latChart) latChart = new Chart(document.getElementById("latChart"), {
+    type: "line", data: { datasets: [] }, plugins: [latBands, limitLines, evMarks],
+    options: { maintainAspectRatio: false, animation: false, spanGaps: false, elements: { point: { radius: 0, hitRadius: 8 } },
+      interaction: { mode: "nearest", axis: "x", intersect: false },
+      plugins: { tooltip: { callbacks: {
+        title: items => items.length ? latFmt(items[0].parsed.x, true) : "",
+        label: c => `${c.dataset.label}: ${c.raw.loss >= 100 ? "no reply" : Math.round(c.parsed.y * 10) / 10 + " ms"}`,
+        afterLabel: c => c.raw.worst > 0 ? `packet loss ${Math.round(c.raw.worst)}%` : "",
+        footer: items => { const d = LAT.detail || LAT.ov; if (!d || !items.length) return "";
+          const t = items[0].parsed.x, m = d.interval || 30, out = [];
+          d.targets.filter(q => q.enabled).forEach(q => (q.outages || []).forEach(o => {
+            if (t >= o.start - m && t <= o.end + m) out.push(`Outage (${q.name}): ${latFmt(o.start, true)} to ${o.ongoing ? "now" : latFmt(o.end, true)} · ${fmtDur(o.seconds)}${o.kind === "down" ? "" : " (no data recorded)"}`);
+          }));
+          return out; } } } },
+      scales: { y: { beginAtZero: true, title: { display: true, text: "ms" } }, x: { type: "linear", ticks: { maxTicksLimit: 8 } } } } });
+  latChart.options.scales.x.min = from; latChart.options.scales.x.max = to;
+  latChart.options.scales.x.ticks.callback = v => latFmt(v, long);
+  latChart.data.datasets = latDatasets(d);
+  latChart.$limits = d.high_ms ? [{ value: d.high_ms, color: "#d92d20", label: `high latency: ${d.high_ms} ms` }] : [];
+  latChart.update();
+  latNavUpdate();
+  latSummary(d, from, to);
+}
+
+function latSummary(d, from, to) {
+  const el = document.getElementById("latRange"), mins = (to - from) / 60;
+  const span = mins >= 1440 ? `${(mins / 1440).toFixed(1)} days` : mins >= 120 ? `${(mins / 60).toFixed(1)} hours` : `${Math.round(mins)} minutes`;
+  const parts = d.targets.filter(t => t.enabled).map(t => {
+    const down = t.stats.down_samples * (d.interval || 30), dtxt = !down ? "no disconnections" : `disconnected about ${down >= 120 ? Math.round(down / 60) + " min" : down + " s"}`;
+    return `<b>${t.name}</b>: ${dtxt} · loss ${t.stats.loss ?? "-"}% · avg ${t.stats.avg ?? "-"} ms · max ${t.stats.max ?? "-"} ms`;
+  });
+  el.innerHTML = `${LAT.zoom ? "Zoomed" : "Showing"} ${latFmt(from, true)} to ${latFmt(to, true)} (${span}). ${parts.join(" &nbsp;|&nbsp; ")}`;
+  // outage list for the range on screen
+  const rows = [];
+  d.targets.filter(t => t.enabled).forEach(t => (t.outages || []).forEach(o => { if (o.end > from && o.start < to) rows.push({ ...o, name: t.name }); }));
+  rows.sort((a, b) => b.start - a.start);
+  const tot = d.targets.filter(t => t.enabled).map(t => {
+    const s = (t.outages || []).filter(o => o.end > from && o.start < to).reduce((a, o) => a + o.seconds, 0);
+    return `<b>${t.name}</b> ${s ? fmtDur(s) : "none"}`; });
+  document.getElementById("latOutages").innerHTML = `<div class="sub"><b>Outages in this view</b> (red bars): ${tot.join(" · ")}</div>` + (rows.length
+    ? `<div class="table-wrap" style="max-height:200px;overflow:auto"><table><thead><tr><th>Target</th><th>Started</th><th>Ended</th><th class="num">Duration</th><th>Type</th></tr></thead><tbody>`
+      + rows.slice(0, 100).map(o => `<tr><td>${o.name}</td><td>${fmtDT(o.start)}</td><td>${o.ongoing ? '<span class="badge warn">ongoing</span>' : fmtDT(o.end)}</td>`
+        + `<td class="num">${fmtDur(o.seconds)}</td><td>${o.kind === "down" ? "no replies" : "no data recorded"}</td></tr>`).join("") + `</tbody></table></div>` : "");
+}
+
+/* ----- overview strip with the draggable zoom selection ----- */
+function latNavUpdate() {
+  const o = LAT.ov; if (!o) return;
+  const cv = document.getElementById("latOv"), box = document.getElementById("latNav"), dpr = window.devicePixelRatio || 1;
+  const W = box.clientWidth, H = 46; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const span = o.to - o.from, tg = o.targets.filter(t => t.enabled), main = tg[0]; if (!main) return;
+  const bw = Math.max(2, o.bucket / span * W), maxAvg = Math.max(1, ...main.series.map(p => p.avg || 0));
+  g.fillStyle = css("--border"); g.fillRect(0, H - 1, W, 1);
+  main.series.forEach(p => {
+    const x = (p.ts - o.from) / span * W, hh = Math.max(2, (p.avg || 0) / maxAvg * (H - 6));
+    g.fillStyle = css("--muted"); g.globalAlpha = .55; g.fillRect(x, H - hh, bw, hh); g.globalAlpha = 1;
+  });
+  tg.forEach(t => t.series.forEach(p => {
+    if (!p.worst || p.worst <= 0 || p.worst >= 100) return;
+    g.fillStyle = "#f59e0b"; g.fillRect((p.ts - o.from) / span * W, 0, Math.max(2, bw), H * .45);
+  }));
+  g.fillStyle = "#d92d20";
+  tg.forEach(t => (t.outages || []).forEach(q => {
+    const x0 = Math.max(0, (q.start - o.from) / span * W), x1 = Math.min(W, (q.end - o.from) / span * W);
+    if (x1 > x0 || (q.end > o.from && q.start < o.to)) g.fillRect(x0, 0, Math.max(2, x1 - x0), H);
+  }));
+  const z = latFrac(), s = document.getElementById("latSel");
+  s.style.left = z.a * 100 + "%"; s.style.width = Math.max(0.5, (z.b - z.a) * 100) + "%";
+}
+function latFrac() {
+  const o = LAT.ov; if (!o) return { a: 0, b: 1 };
+  if (!LAT.zoom) return { a: 0, b: 1 };
+  const span = o.to - o.from;
+  return { a: Math.max(0, (LAT.zoom.from - o.from) / span), b: Math.min(1, (LAT.zoom.to - o.from) / span) };
+}
+function latSetFrac(a, b) {                                      // a, b: fractions of the overview window
+  const o = LAT.ov, span = o.to - o.from, minW = Math.min(1, 120 / span);     // never narrower than two minutes
+  if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
+  if (a < 0) { b -= a; a = 0; } if (b > 1) { a -= b - 1; b = 1; } a = Math.max(0, a);
+  if (a <= 0.002 && b >= 0.998) LAT.zoom = null; else LAT.zoom = { from: Math.round(o.from + a * span), to: Math.round(o.from + b * span) };
+  LAT.detail = null; latDraw(); latDetailSoon();
+}
+let latTimer;
+function latDetailSoon() {                                       // fetch finer data for the zoomed range once the user pauses
+  clearTimeout(latTimer);
+  if (!LAT.zoom) return;
+  latTimer = setTimeout(async () => {
+    const z = LAT.zoom; if (!z) return;
+    try { const d = await getJSON(`/api/latency?from=${z.from}&to=${z.to}`); if (LAT.zoom === z) { LAT.detail = d; latDraw(); } } catch (e) { console.error(e); }
+  }, 180);
+}
+
+async function refreshLatency() {
+  try {
+    const r = await getJSON("/api/latency?minutes=" + document.getElementById("latWindow").value);
+    LAT.ov = r;
+    document.getElementById("latTiles").innerHTML = r.targets.filter(t => t.enabled).map(t => {
+      const l = t.latest, down = l && l.loss >= 100;
+      const big = !l ? "-" : down ? "down" : (l.avg < 10 ? l.avg.toFixed(1) : Math.round(l.avg)) + " ms";
+      const hot = l && !down && t.id === 0 && l.avg > r.high_ms;
+      return tile(`${t.name} latency`, `<span style="color:${down ? "#d92d20" : hot ? "#f59e0b" : "inherit"}">${big}</span>`,
+        `${t.host} · loss ${t.stats.loss ?? "-"}% · avg ${t.stats.avg ?? "-"} ms · jitter ${t.stats.jitter ?? "-"} ms`);
+    }).join("");
+    if (LAT.zoom) { LAT.zoom = { from: Math.max(LAT.zoom.from, r.from), to: Math.max(LAT.zoom.to, r.from + 120) }; LAT.detail = null; latDetailSoon(); }
+    latDraw();
+  } catch (e) { console.error(e); }
+}
+(function latControls() {
+  const nav = document.getElementById("latNav"); let drag = null;
+  const pos = e => { const r = nav.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  nav.addEventListener("pointerdown", e => {
+    if (!LAT.ov) return;
+    const x = pos(e), z = latFrac(), cls = e.target.classList;
+    const mode = cls.contains("l") ? "l" : cls.contains("r") ? "r" : x > z.a && x < z.b && (z.b - z.a) < 0.995 ? "move" : "jump";
+    if (mode === "jump") { const w = (z.b - z.a) < 0.995 ? z.b - z.a : 0.25; latSetFrac(x - w / 2, x + w / 2); drag = { mode: "move", x0: x, a0: x - w / 2, b0: x + w / 2 }; }
+    else drag = { mode, x0: x, a0: z.a, b0: z.b };
+    nav.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  nav.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = pos(e) - drag.x0;
+    if (drag.mode === "move") latSetFrac(drag.a0 + dx, drag.b0 + dx);
+    else if (drag.mode === "l") latSetFrac(Math.min(drag.a0 + dx, drag.b0 - .001), drag.b0);
+    else latSetFrac(drag.a0, Math.max(drag.b0 + dx, drag.a0 + .001));
+  });
+  const stop = () => { drag = null; };
+  nav.addEventListener("pointerup", stop); nav.addEventListener("pointercancel", stop);
+  const zoomBy = k => { const z = latFrac(), c = (z.a + z.b) / 2, w = (z.b - z.a) * k; latSetFrac(c - w / 2, c + w / 2); };
+  const pan = k => { const z = latFrac(), w = z.b - z.a; latSetFrac(z.a + k * w, z.b + k * w); };
+  document.getElementById("latZin").onclick = () => zoomBy(0.5);
+  document.getElementById("latZout").onclick = () => zoomBy(2);
+  document.getElementById("latPanL").onclick = () => pan(-0.5);
+  document.getElementById("latPanR").onclick = () => pan(0.5);
+  document.getElementById("latReset").onclick = () => { LAT.zoom = null; LAT.detail = null; latDraw(); };
+  document.getElementById("latChart").addEventListener("wheel", e => {                 // Ctrl + mouse wheel zooms around the pointer
+    if (!e.ctrlKey || !LAT.ov) return;
+    e.preventDefault(); const z = latFrac(), r = e.currentTarget.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const w = (z.b - z.a) * (e.deltaY < 0 ? 0.7 : 1.4), c = z.a + (z.b - z.a) * f; latSetFrac(c - w * f, c + w * (1 - f));
+  }, { passive: false });
+  window.addEventListener("resize", () => latNavUpdate());
+})();
+document.getElementById("latWindow").onchange = () => { LAT.zoom = null; LAT.detail = null; refreshLatency(); };
+refreshLatency(); every("latency", refreshLatency);
+
+/* ---------- DNS response time ---------- */
+let dnsChart, DNSD = null;
+const DNS_COLORS = ["#4363d8", "#e6194b", "#3cb44b", "#f58231", "#911eb4", "#00a6a6", "#c9a227", "#f032e6"];
+const dnsKind = () => document.getElementById("dnsKind").value;              // "c" = cached, "u" = uncached
+const dnsMs = v => v == null ? "-" : (v < 10 ? (+v).toFixed(1) : Math.round(v)) + " ms";
+// red / amber bands where lookups failed (all of them / some of them)
+const dnsBands = { id: "dnsBands", beforeDatasetsDraw(chart) {
+  const d = DNSD; if (!d) return;
+  const { ctx, chartArea: ca, scales: { x } } = chart, w = Math.max(d.bucket, d.interval || 60), k = dnsKind();
+  ctx.save();
+  d.resolvers.forEach(r => r.series.forEach(p => {
+    const f = p[k + "_worst"]; if (!f) return;
+    const x0 = Math.max(ca.left, x.getPixelForValue(p.ts)), x1 = Math.min(ca.right, x.getPixelForValue(p.ts + w));
+    if (x1 <= ca.left || x0 >= ca.right) return;
+    ctx.fillStyle = f >= 100 ? "rgba(217,45,32,.16)" : "rgba(245,158,11,.20)";
+    ctx.fillRect(x0, ca.top, Math.max(2, x1 - x0), ca.bottom - ca.top);
+  }));
+  ctx.restore();
+} };
+
+function dnsDraw() {
+  const d = DNSD; if (!d) return;
+  const k = dnsKind(), long = d.to - d.from > 86400, gap = Math.max(3 * d.bucket, 2.5 * (d.interval || 60));
+  if (!dnsChart) dnsChart = new Chart(document.getElementById("dnsChart"), {
+    type: "line", data: { datasets: [] }, plugins: [dnsBands, limitLines, evMarks],
+    options: { maintainAspectRatio: false, animation: false, spanGaps: false, elements: { point: { radius: 0, hitRadius: 8 } },
+      interaction: { mode: "nearest", axis: "x", intersect: false },
+      plugins: { tooltip: { callbacks: {
+        title: items => items.length ? latFmt(items[0].parsed.x, true) : "",
+        label: c => `${c.dataset.label}: ${c.raw.worst >= 100 ? "no answer" : dnsMs(c.parsed.y)}`,
+        afterLabel: c => c.raw.worst > 0 && c.raw.worst < 100 ? `failed lookups ${Math.round(c.raw.worst)}%` : "" } } },
+      scales: { y: { min: 0, title: { display: true, text: "ms" } }, x: { type: "linear", ticks: { maxTicksLimit: 8 } } } } });
+  dnsChart.options.scales.x.min = d.from; dnsChart.options.scales.x.max = d.to;
+  dnsChart.options.scales.x.ticks.callback = v => latFmt(v, long);
+  dnsChart.data.datasets = d.resolvers.map((r, i) => {
+    const pts = []; let prev = null;
+    r.series.forEach(p => {
+      if (p[k + "_avg"] === undefined && p[k + "_worst"] === undefined) return;
+      if (prev !== null && p.ts - prev > gap) pts.push({ x: prev + 1, y: null });
+      pts.push({ x: p.ts, y: p[k + "_worst"] >= 100 ? null : p[k + "_avg"], worst: p[k + "_worst"] });
+      prev = p.ts;
+    });
+    const col = DNS_COLORS[i % DNS_COLORS.length];
+    return { label: r.name === r.host ? r.host : `${r.name} (${r.host})`, borderColor: col, backgroundColor: col, borderWidth: 2, ...SMOOTH_LINE, data: pts };
+  });
+  dnsChart.$limits = k === "c" && d.high_ms ? [{ value: d.high_ms, color: "#d92d20", label: `slow DNS alert: ${d.high_ms} ms` }] : [];
+  dnsChart.update();
+  const kn = k === "c" ? "cached" : "uncached";
+  dnsRecent(kn);
+  dnsTilesRender();
+  document.getElementById("dnsRange").innerHTML = `Test names (one picked at random each check): <b>${esc((d.test_names || []).join(", "))}</b>, checked every ${d.interval} s. ` + d.resolvers.map(r => {
+    const s = r.stats[kn];
+    return `<b>${esc(r.name)}</b>: avg ${dnsMs(s.avg)} · slowest 5% ${dnsMs(s.p95)} · max ${dnsMs(s.max)} · failed ${s.fail ?? "-"}%`
+      + (r.outage_seconds ? ` · not answering ${fmtDur(r.outage_seconds)}` : "");
+  }).join(" &nbsp;|&nbsp; ");
+}
+
+// The last checks with the exact names asked, for the lookup type picked above the chart
+function dnsRecent(kn) {
+  const rows = (DNSD.recent || []).filter(r => r.kind === kn);
+  const what = kn === "cached" ? "The cached lookup asks a test name the server should already know (after one warm-up query that is not timed)."
+    : "The uncached lookup asks 3 made-up names under a test name, so the server cannot have them cached and must ask the internet. "
+      + "A \"does not exist\" answer (NXDOMAIN) is expected and counts as a good answer.";
+  const res = r => r.fail >= 100 ? `<b style="color:#d92d20">no answer${r.rcode ? " (" + esc(r.rcode) + ")" : ""}</b>`
+    : r.fail > 0 ? `<span style="color:#f59e0b">${Math.round(r.fail)}% failed${r.rcode ? " (" + esc(r.rcode) + ")" : ""}</span>` : "answered";
+  document.getElementById("dnsRecent").innerHTML = `<div class="sub"><b>Recent ${kn} checks</b>: ${what}</div>`
+    + (rows.length ? `<div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Time</th><th>DNS server</th><th>Name(s) asked</th><th class="num">Avg</th><th>Result</th></tr></thead><tbody>`
+      + rows.map(r => `<tr><td>${fmtDT(r.ts)}</td><td>${esc(r.name)}${r.name !== r.host ? ` <span class="sub">${esc(r.host)}</span>` : ""}</td>`
+        + `<td>${r.asked ? esc(r.asked).split(", ").join("<br>") : '<span class="sub">not recorded (older check)</span>'}</td>`
+        + `<td class="num">${dnsMs(r.avg)}</td><td>${res(r)}</td></tr>`).join("") + `</tbody></table></div>`
+      : `<div class="sub">No checks yet.</div>`);
+}
+
+// Window choices follow "Keep DNS records for N days" in Settings: nothing longer than what is kept
+let dnsKeep = null;
+function dnsWindowOpts(keep) {
+  if (keep === dnsKeep) return; dnsKeep = keep;
+  const sel = document.getElementById("dnsWindow"), cur = +sel.value, max = keep * 1440;
+  const opts = [[60, "1 hour"], [360, "6 hours"], [1440, "24 hours"], [10080, "7 days"], [43200, "30 days"]].filter(o => o[0] < max);
+  opts.push([max, `${keep} day${keep > 1 ? "s" : ""} (all kept)`]);
+  sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
+  sel.value = String(opts.some(o => o[0] === cur) ? cur : Math.min(1440, max));
+}
+
+async function refreshDns() {
+  let d = await getJSON("/api/dns?minutes=" + document.getElementById("dnsWindow").value);
+  const was = document.getElementById("dnsWindow").value;
+  dnsWindowOpts(d.keep_days || 7);
+  if (document.getElementById("dnsWindow").value !== was) d = await getJSON("/api/dns?minutes=" + document.getElementById("dnsWindow").value);
+  DNSD = d;
+  const tiles = document.getElementById("dnsTiles");
+  if (!d.enabled) {
+    tiles.innerHTML = `<div class="sub">DNS checks are off. Add DNS servers in <a href="/settings">Settings → DNS checks</a>.</div>`;
+    document.getElementById("dnsRange").textContent = "";
+    if (dnsChart) { dnsChart.data.datasets = []; dnsChart.update(); }
+    return;
+  }
+  dnsDraw();
+}
+
+// Tiles show the lookup type picked in "Lookup" (big number) and the other one underneath
+function dnsTilesRender() {
+  const d = DNSD; if (!d || !d.enabled) return;
+  const kn = dnsKind() === "c" ? "cached" : "uncached", other = kn === "cached" ? "uncached" : "cached";
+  let html = d.resolvers.map(r => {
+    const l = r.latest[kn], o = r.latest[other], down = l && l.fail >= 100, hot = l && !down && kn === "cached" && l.avg > d.high_ms;
+    const big = !l ? "-" : down ? "no answer" : dnsMs(l.avg);
+    const asked = l && l.name ? l.name.split(", ") : [];
+    const sub = `${esc(r.host)} · ${other} ${o ? (o.fail >= 100 ? "no answer" : dnsMs(o.avg)) : "-"}`
+      + (l && l.fail > 0 && l.rcode ? ` · ${esc(l.rcode)}` : "") + ` · failed ${r.stats[kn].fail ?? "-"}%`
+      + (asked.length ? ` · last asked ${esc(asked[0])}${asked.length > 1 ? ` (+${asked.length - 1} more)` : ""}` : "");
+    return tile(`DNS · ${esc(r.name)} · ${kn}`, `<span style="color:${down ? "#d92d20" : hot ? "#f59e0b" : "inherit"}">${big}</span>`, sub);
+  }).join("");
+  const rt = d.router || {}, what = "How full the router's memory of recent lookups is.";
+  if (rt.cache_size_kib) {
+    const pct = Math.round((rt.cache_used_kib || 0) * 100 / rt.cache_size_kib);
+    html += tile("Router DNS cache", `<span style="color:${pct >= 90 ? "#f59e0b" : "inherit"}">${pct}% full</span>`,
+      `${what} ${((rt.cache_used_kib || 0) / 1024).toFixed(1)} of ${(rt.cache_size_kib / 1024).toFixed(1)} MB used`
+      + (pct >= 90 ? " · nearly full: raise Cache Size in IP → DNS" : "")
+      + ` · router asks ${esc([rt.servers, rt.dynamic_servers].filter(Boolean).join(", ") || "-")}`);
+  } else if (rt.error) html += tile("Router DNS cache", "-", `${what} ${esc(rt.error)}`);
+  document.getElementById("dnsTiles").innerHTML = html;
+}
+document.getElementById("dnsWindow").onchange = () => refreshDns().catch(console.error);
+document.getElementById("dnsKind").onchange = dnsDraw;
+refreshDns().catch(console.error); every("dns", refreshDns);
+
+/* ---------- who is using bandwidth right now ---------- */
+const NOW = { w: "now" };
+function renderNow(r) {
+  const wanTot = r.wan.rx_mbps + r.wan.tx_mbps, mbps = v => v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
+  document.getElementById("nowTotals").textContent = `Internet: ↓ ${mbps(r.wan.rx_mbps)} Mbps  ↑ ${mbps(r.wan.tx_mbps)} Mbps` + (r.idle_online ? ` · ${r.idle_online} connected device${r.idle_online > 1 ? "s" : ""} idle` : "");
+  const row = (name, color, rx, tx, cls = "") => {
+    const tot = rx + tx, share = wanTot > 0 ? tot * 100 / wanTot : 0;
+    return `<div class="row ${cls}"><span class="dev" style="--c:${color}"><span class="dot"></span>${name}</span>
+      <div class="bar"><i style="width:${Math.min(100, rx * 100 / (wanTot || 1))}%;background:${color}"></i><i style="width:${Math.min(100, tx * 100 / (wanTot || 1))}%;background:${color};opacity:.45"></i></div>
+      <span class="nums">↓ <b>${mbps(rx)}</b> · ↑ <b>${mbps(tx)}</b> Mbps</span><span class="pct">${share >= 1 ? share.toFixed(0) : share > 0 ? "<1" : "0"}%</span></div>`;
+  };
+  let html = r.devices.map((d, i) => row(`${esc(d.name)}${d.online ? "" : ' <span class="sub">(left)</span>'}`, PALETTE_BW[d.color_index % 10], d.rx_mbps, d.tx_mbps, i === 0 && wanTot > 0.2 ? "top" : "")).join("");
+  if (r.other.rx_mbps + r.other.tx_mbps >= 0.05) html += row("Other (wired devices, router itself)", "#8c95a9", r.other.rx_mbps, r.other.tx_mbps, "other");
+  document.getElementById("nowRows").innerHTML = html || '<div class="sub" style="padding:10px 4px">No device is using noticeable bandwidth right now.</div>';
+  document.getElementById("nowStamp").textContent = "— updated " + new Date().toLocaleTimeString([], {timeZone: TZ});
+}
+const PALETTE_BW = ["#4363d8","#e6194b","#3cb44b","#f58231","#911eb4","#00a6a6","#c9a227","#f032e6","#808000","#795548"];
+async function refreshNow() { try { renderNow(await getJSON("/api/now?window=" + NOW.w)); } catch (e) { console.error(e); } }
+document.getElementById("nowTabs").onclick = e => {
+  const w = e.target.dataset.w; if (!w) return;
+  NOW.w = w; document.querySelectorAll("#nowTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshNow();
+};
+
+/* ---------- internet quality score ---------- */
+const Q = { d: 7 };
+const qColor = s => s >= 90 ? "#22a06b" : s >= 80 ? "#3aa0a0" : s >= 70 ? "#f59e0b" : s >= 60 ? "#f58231" : "#d92d20";
+async function refreshQuality() {
+  try {
+    const r = await getJSON("/api/quality?days=" + Q.d), empty = document.getElementById("qEmpty"), body = document.getElementById("qBody");
+    document.getElementById("qHost").textContent = r.enabled ? `— pinging ${r.host}` : "";
+    if (!r.enabled || !r.total) {
+      empty.hidden = false; body.hidden = true;
+      empty.textContent = r.enabled ? "No ping data yet. The score appears after a few minutes of checks." : "Set an internet address to ping in Settings → Latency targets to see the quality score.";
+      return;
+    }
+    empty.hidden = true; body.hidden = false;
+    const t = r.total, col = qColor(t.score), ring = document.getElementById("qRing");
+    ring.style.setProperty("--p", t.score); ring.style.setProperty("--c", col);
+    document.getElementById("qScore").textContent = t.score;
+    document.getElementById("qGrade").textContent = "Grade " + t.grade;
+    const part = (name, pts, max, val) => `<div class="q-part"><div class="top"><b>${name}</b><span>${val} · ${pts}/${max}</span></div>
+      <div class="meter"><i class="${pts / max < .5 ? "hot" : pts / max < .8 ? "mid" : ""}" style="width:${pts / max * 100}%"></i></div></div>`;
+    document.getElementById("qParts").innerHTML =
+      part("Availability", t.points.availability, 50, t.availability_pct + "% up") + part("Packet loss", t.points.loss, 20, (t.loss_pct ?? "-") + "% lost") +
+      part("Latency", t.points.latency, 20, (t.avg_ms ?? "-") + " ms avg") + part("Jitter", t.points.jitter, 10, (t.jitter_ms ?? "-") + " ms");
+    const dm = t.down_minutes;
+    document.getElementById("qFacts").innerHTML = `
+      <div><span>Uptime</span><b>${t.availability_pct}%</b></div><div><span>Downtime</span><b>${dm >= 60 ? (dm / 60).toFixed(1) + " h" : Math.round(dm) + " min"}</b></div>
+      <div><span>Average ping</span><b>${t.avg_ms ?? "-"} ms</b></div><div><span>Slowest 5%</span><b>${t.p95_ms ?? "-"} ms</b></div>
+      <div><span>Router outages</span><b>${r.router_outages}</b></div><div><span>Checks counted</span><b>${t.checks.toLocaleString()}</b></div>`;
+    document.getElementById("qBars").innerHTML = r.series.map(b => b.q
+      ? `<div style="height:${Math.max(6, b.q.score)}%;background:${qColor(b.q.score)}" title="${b.label} — ${b.q.score}/100 (${b.q.grade}) · ${b.q.availability_pct}% up · ${b.q.avg_ms ?? "-"} ms"></div>`
+      : `<div style="height:6%" title="${b.label} — no data"></div>`).join("");
+    const every = r.series.length > 24 ? 3 : r.series.length > 12 ? 2 : 1;       // keep the labels from crowding
+    document.getElementById("qLabels").innerHTML = r.series.map((b, i) => `<span>${i % every === 0 ? (Q.d === 1 ? b.label.slice(0, 2) : b.label.split(" ")[Q.d === 7 ? 0 : 1]) : ""}</span>`).join("");
+    document.getElementById("qBarsNote").textContent = Q.d === 1 ? "Each bar is one hour (hover for details)." : "Each bar is one day (hover for details).";
+    document.getElementById("qSince").textContent = r.since ? "data since " + new Date(r.since * 1000).toLocaleDateString([], { day: "numeric", month: "short", timeZone: TZ }) : "";
+  } catch (e) { console.error(e); }
+}
+document.getElementById("qTabs").onclick = e => {
+  const d = e.target.dataset.d; if (!d) return;
+  Q.d = +d; document.querySelectorAll("#qTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshQuality();
+};
+refreshNow(); refreshQuality(); every("now", refreshNow); every("quality", refreshQuality);
+
+refreshHealth(); refreshUsage(); refreshWanIp(); refreshHeat(); refreshOutages();
+refreshSnmp(); every("health", refreshSnmp); every("health", refreshHealth); every("usage", refreshUsage); every("wanip", refreshWanIp);
+async function refreshDisk() {
+  try {
+    const d = await getJSON("/api/disk");
+    const hot = d.pct >= 95 ? "hot" : d.pct >= d.warn_pct ? "mid" : "";
+    document.getElementById("diskTiles").innerHTML =
+      tile(`Disk ${esc(d.path)}`, d.pct + "%", `${d.free_gb.toFixed(1)} GB free of ${d.total_gb.toFixed(0)} GB` +
+           ` · db ${d.db_mb.toFixed(0)} MB · backups ${d.backup_mb.toFixed(0)} MB`,
+           `<div class="meter"><i class="${hot}" style="width:${Math.min(100, d.pct)}%"></i></div>` +
+           (hot ? ' <span class="badge warn">getting full</span>' : ""));
+  } catch (e) { document.getElementById("diskTiles").innerHTML = ""; }
+}
+async function refreshIfaces() {
+  try {
+    const j = await getJSON("/api/interfaces");
+    const w = j.interfaces.filter(i => i.watched);
+    document.getElementById("ifCard").hidden = !w.length;
+    if (w.length && !ifCharts.length) refreshIfChart();
+    document.getElementById("ifGrid").innerHTML = w.map(i => tile(esc(i.name),
+      !i.admin_up ? "disabled" : i.up ? '<span style="color:var(--ok)">▲ UP</span>' : '<span style="color:#d92d20">▼ DOWN</span>',
+      esc(i.type) + (i.comment ? " · " + esc(i.comment) : "") + (i.since ? " · since " + fmtDT(i.since) : ""))).join("");
+    document.getElementById("ifEvents").textContent = j.events.length ? "Recent: " +
+      j.events.slice(0, 5).map(e => `${e.name} ${e.up ? "up" : "down"} ${fmtDT(e.ts)}`).join(" · ") : "";
+    document.getElementById("ifStamp").textContent = j.error ? "(router read failed)" : "";
+  } catch (e) { console.error(e); }
+}
+
+/* ---------- Interfaces & tunnels: mirrored chart (download above zero, upload below), one panel per interface or all combined ---------- */
+let ifCharts = [], ifKey = "", ifPicked = "__panels", ifRecs = [];
+const IF_COLORS = [css("--accent"), "#e6194b", "#22a06b", "#f58231", "#911eb4", "#00a6a6", "#c9a227", "#f032e6"];
+
+// red band wherever the interface was down
+const ifDownBands = { id: "ifDownBands", beforeDatasetsDraw(chart) {
+  const up = (chart.options.plugins.ifDownBands || {}).up; if (!up || !up.length) return;
+  const ctx = chart.ctx, a = chart.chartArea, x = chart.scales.x; ctx.save(); ctx.fillStyle = "#d92d2030";
+  let s = null;
+  const close = i => { const x0 = Math.max(x.getPixelForValue(s - .5), a.left), x1 = Math.min(x.getPixelForValue(i - .5), a.right);
+    if (x1 > x0) ctx.fillRect(x0, a.top, x1 - x0, a.bottom - a.top); s = null; };
+  up.forEach((u, i) => { if (!u && s == null) s = i; if (u && s != null) close(i); });
+  if (s != null) close(up.length);
+  ctx.restore();
+} };
+
+// ▲ highest download / ▼ highest upload, "now" value at the right edge, and (checkbox) a number every few points
+const ifNumbers = { id: "ifNumbers", afterDatasetsDraw(chart) {
+  const o = chart.options.plugins.ifNumbers || {}; if (o.compact) return;
+  const ctx = chart.ctx, a = chart.chartArea; ctx.save(); ctx.font = "600 11px system-ui, sans-serif";
+  chart.data.datasets.forEach((ds, di) => {
+    if (!ds.raw || !chart.isDatasetVisible(di)) return;
+    const pts = chart.getDatasetMeta(di).data, neg = ds.sign < 0, vals = ds.raw;
+    let li = vals.length - 1; while (li >= 0 && vals[li] == null) li--;
+    if (li < 0) return;
+    ctx.fillStyle = ds.borderColor;
+    const put = (i, text, al) => { ctx.textAlign = al;
+      const px = Math.min(Math.max(pts[i].x, a.left + 36), a.right - (al === "right" ? 0 : 36));
+      ctx.fillText(text, px, neg ? Math.min(pts[i].y + 14, a.bottom - 3) : Math.max(pts[i].y - 6, a.top + 10)); };
+    const pv = ds.pk || vals;                                       // highest single-sample speed in each point (falls back to the average)
+    let pk = li; pv.forEach((v, i) => { if (v != null && v > pv[pk]) pk = i; });
+    if (o.all) { const step = Math.max(1, Math.ceil(vals.length / 12));
+      for (let i = step - 1; i < vals.length; i += step)
+        if (vals[i] > 0 && Math.abs(i - pk) >= step && li - i >= step * 1.7) put(i, fmtMbps(vals[i]), "center"); }
+    if (pv[pk] > 0) put(pk, (neg ? "▼ " : "▲ ") + fmtMbps(pv[pk]), "center");
+    put(li, "now " + fmtMbps(vals[li]), "right");
+  });
+  ctx.restore();
+} };
+
+const ifSet = (label, raw, color, sign, fill, pk) => ({ label, raw, sign, pk, data: smoothSeries(raw).map(v => v == null ? null : v * sign),
+  borderColor: color, backgroundColor: color + (fill ? "33" : "00"), fill: fill ? "origin" : false, pointRadius: 0, borderWidth: 2,
+  spanGaps: true, ...SMOOTH_LINE });
+const ifOptions = (y, plug) => ({ maintainAspectRatio: false, animation: false, layout: { padding: { top: 16, bottom: 14, right: 8 } },
+  interaction: { mode: "index", intersect: false },
+  plugins: { legend: { display: false }, ...plug,
+    tooltip: { callbacks: { label: c => { const v = c.dataset.raw[c.dataIndex], p = c.dataset.pk && c.dataset.pk[c.dataIndex];
+    return `${c.dataset.label}: ${v == null ? "-" : fmtMbps(v)}` + (p != null && v != null && p > v * 1.02 ? ` (peak ${fmtMbps(p)})` : ""); } } } },
+  scales: { y: { ...y, ticks: { callback: v => (+Math.abs(v).toPrecision(3)) }, title: { display: true, text: "Mbps" },
+                 grid: { color: c => c.tick.value === 0 ? css("--muted") : css("--border") } },
+            x: { ticks: { maxTicksLimit: 8, maxRotation: 0 } } } });
+const ifHead = (name, d, bucket) => {
+  const i = d.up.length - 1, isUp = i < 0 || d.up[i], downN = d.up.filter(u => !u).length;
+  const pk = a => a.reduce((m, v) => v != null && v > m ? v : m, 0), last = a => { let k = a.length - 1; while (k >= 0 && a[k] == null) k--; return k < 0 ? 0 : a[k]; };
+  return `<b>${esc(name)}</b> <span style="color:${isUp ? "var(--ok)" : "#d92d20"};font-weight:600">${isUp ? "▲ UP" : "▼ DOWN"}</span>
+    <span style="color:var(--accent)">↓ ${fmtMbps(last(d.rx))}</span> <span style="color:var(--up)">↑ ${fmtMbps(last(d.tx))}</span>
+    <span class="sub">peak ↓ ${fmtMbps(pk(d.pkrx))} · ↑ ${fmtMbps(pk(d.pktx))}${downN ? " · down " + fmtDur(downN * bucket) : ""}</span>`;
+};
+async function refreshIfChart() {
+  if (document.getElementById("ifCard").hidden) return;
+  try {
+    const pick = document.getElementById("ifPick"), host = document.getElementById("ifPanels");
+    const r = await getJSON("/api/interfaces/history?minutes=" + document.getElementById("ifWindow").value);
+    const names = Object.keys(r.series);
+    const want = ["__panels", "__all", ...names];
+    if (want.join() !== [...pick.options].map(o => o.value).join()) {
+      pick.innerHTML = `<option value="__panels">One panel per interface</option><option value="__all">Combined (all interfaces)</option>` +
+        names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+      pick.value = want.includes(ifPicked) ? ifPicked : "__panels";
+    }
+    ifPicked = pick.value;
+    const combined = ifPicked === "__all", sync = document.getElementById("ifSync").checked, nums = document.getElementById("ifNums").checked;
+    const long = +document.getElementById("ifWindow").value > 1440, lab = t => long ? fmtDT(t) : fmtTime(t);
+    const list = combined ? [] : ifPicked === "__panels" ? names : [ifPicked];
+    const one = (n) => { const s = r.series[n] || [];
+      return { labels: s.map(p => lab(p.ts)), rx: s.map(p => p.rx_mbps), tx: s.map(p => p.tx_mbps), up: s.map(p => p.up),
+               pkrx: s.map(p => p.pk_rx ?? p.rx_mbps), pktx: s.map(p => p.pk_tx ?? p.tx_mbps) }; };
+    const data = list.map(one);
+    const max = sync ? Math.max(0.1, ...data.flatMap(d => [...d.rx, ...d.tx])) * 1.1 : 0;
+    const yOpt = sync ? { min: -max, max } : {};
+
+    const key = [ifPicked, names.join(), sync].join("|");
+    if (key !== ifKey) {                                             // layout changed: rebuild
+      ifCharts.forEach(c => c.destroy()); ifCharts = []; ifRecs = []; ifKey = key; host.innerHTML = "";
+      if (combined) {
+        host.innerHTML = `<div class="chart-box" style="height:300px"><canvas></canvas></div>`;
+        ifCharts.push(new Chart(host.querySelector("canvas"), { type: "line", data: { labels: [], datasets: [] },
+          options: ifOptions({}, { ifNumbers: { compact: true } }), plugins: [ifNumbers] }));
+      } else list.forEach(n => {
+        const p = document.createElement("div"); p.className = "if-panel";
+        p.innerHTML = `<div class="if-head"></div><div class="chart-box" style="height:${list.length === 1 ? 260 : 140}px"><canvas></canvas></div>`;
+        host.appendChild(p);
+        const ch = new Chart(p.querySelector("canvas"), { type: "line", data: { labels: [], datasets: [] },
+          options: ifOptions(yOpt, { ifDownBands: { up: [] }, ifNumbers: { all: nums } }), plugins: [ifDownBands, ifNumbers] });
+        ifCharts.push(ch); ifRecs.push({ head: p.querySelector(".if-head") });
+      });
+    }
+    if (combined) {
+      const stamps = [...new Set(names.flatMap(n => (r.series[n] || []).map(p => p.ts)))].sort((x, y) => x - y);
+      const at = (n, f) => { const m = new Map((r.series[n] || []).map(p => [p.ts, p])); return stamps.map(t => m.get(t) ? m.get(t)[f] : null); };
+      const ch = ifCharts[0];
+      ch.data.labels = stamps.map(lab);
+      ch.data.datasets = names.flatMap((n, i) => { const c = IF_COLORS[i % IF_COLORS.length];
+        return [ifSet(n + " ↓", at(n, "rx_mbps"), c, 1, false), ifSet(n + " ↑", at(n, "tx_mbps"), c, -1, false)]; });
+      ch.update();
+      document.getElementById("ifCaption").textContent = "All interfaces overlaid: download above the zero line, upload below it (Mbps).";
+    } else {
+      list.forEach((n, i) => { const d = data[i], ch = ifCharts[i];
+        ch.data.labels = d.labels;
+        ch.data.datasets = [ifSet("Download", d.rx, css("--accent"), 1, true, d.pkrx), ifSet("Upload", d.tx, css("--up"), -1, true, d.pktx)];
+        ch.options.plugins.ifDownBands.up = d.up; ch.options.plugins.ifNumbers.all = nums;
+        ifRecs[i].head.innerHTML = ifHead(n, d, r.bucket);
+        ch.update(); });
+      document.getElementById("ifCaption").textContent = names.length ? "Download above the zero line, upload below it, in Mbps. The line is the average of each point; ▲/▼ and the peak figures are the highest single 10-second reading. Time the interface was down is shaded red." : "No interface data recorded yet.";
+    }
+  } catch (e) { console.error(e); }
+}
+document.getElementById("ifPick").onchange = e => { ifPicked = e.target.value; refreshIfChart(); };
+document.getElementById("ifNums").onchange = e => ifCharts.forEach(c => { c.options.plugins.ifNumbers.all = e.target.checked; c.update(); });
+document.getElementById("ifSync").onchange = refreshIfChart;
+document.getElementById("ifWindow").onchange = refreshIfChart;
+setTimeout(refreshIfChart, 1500); every("ifchart", refreshIfChart);
+refreshDisk(); refreshIfaces(); every("disk", refreshDisk); every("ifaces", refreshIfaces);
+
+every("heat", refreshHeat); every("outages", refreshOutages);
+
+/* ---------- event markers: one list for the longest window on screen, drawn on the Live, Router health and Latency charts ---------- */
+const evRedraw = () => [liveChart, healthChart, latChart].forEach(c => { if (c && c.chartArea) c.draw(); });
+async function refreshEvents() {
+  if (!EV.on) return;
+  try {
+    const mins = Math.max(...["liveWindow", "healthWindow", "latWindow"].map(id => +document.getElementById(id).value || 0));
+    EV.list = (await getJSON("/api/events?minutes=" + mins)).events || [];
+    evRedraw();
+  } catch (e) { console.error(e); }
+}
+document.getElementById("evShow").checked = EV.on;
+document.getElementById("evShow").onchange = e => {
+  EV.on = e.target.checked;
+  try { localStorage.setItem("mtEvents", EV.on ? "1" : "0"); } catch (err) {}
+  if (EV.on) refreshEvents(); else evRedraw();
+};
+["liveWindow", "healthWindow", "latWindow"].forEach(id => document.getElementById(id).addEventListener("change", refreshEvents));
+setTimeout(refreshEvents, 2000); every("ifaces", refreshEvents);
+</script>
+<script src="/common.js"></script>
+</body>
+</html>

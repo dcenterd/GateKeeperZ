@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Database · GATEKEEPERZ</title>
+<link rel="stylesheet" href="/style.css">
+<script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<style>
+  .scroll { max-height:460px; overflow:auto; border:1px solid var(--border); border-radius:10px; margin-top:10px; }
+  .scroll table th { position:sticky; top:0; background:var(--card); }
+  .danger { background:#d92d20; border-color:#d92d20; color:#fff; font-weight:600; }
+  .danger:hover:not(:disabled) { background:#b42318; border-color:#b42318; }
+  .msg { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:.9rem; }
+  .msg.ok { background:#22a06b1f; color:var(--ok); }
+  .msg.err { background:#d92d201f; color:#d92d20; }
+  td.mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.82rem; }
+  input[type=password] { font:inherit; font-size:.88rem; padding:7px 11px; border-radius:9px; border:1px solid var(--border); background:var(--card); color:var(--text); }
+</style>
+<script src="/tz.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <nav>
+    <a href="/">WAN usage</a>
+    <a href="/devices">Wi-Fi devices</a>
+    <a href="/history">History</a>
+    <a href="/database" class="active">Database</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  <span class="sub" id="info"></span>
+  <span id="authlink"></span>
+</header>
+
+<main>
+  <section class="tiles" id="tiles"></section>
+
+  <section class="card">
+    <h2>Tables</h2>
+    <div class="sub" id="dbPath"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Table</th><th class="num">Rows</th><th>Oldest</th><th>Newest</th><th class="num">Size</th><th></th></tr></thead>
+        <tbody id="tableRows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Browse rows <span class="sub">(newest first)</span></h2>
+    <div class="controls">
+      <label class="inline">Table <select id="tableSel"></select></label>
+      <label class="inline">Rows per page
+        <select id="limit"><option>50</option><option selected>100</option><option>250</option><option>500</option></select>
+      </label>
+      <button id="prev">‹ Newer</button>
+      <button id="next">Older ›</button>
+      <span class="sub" id="pageInfo"></span>
+    </div>
+    <div class="scroll"><table><thead id="rowHead"></thead><tbody id="rowBody"></tbody></table></div>
+  </section>
+
+  <section class="card">
+    <h2>Free disk space: delete months</h2>
+    <div class="sub">Removes all WAN and Wi-Fi data (raw and hourly) of the selected months, then compacts the database file.
+      This cannot be undone.</div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th style="width:36px"><input type="checkbox" id="all"></th><th>Month</th>
+          <th class="num">WAN raw</th><th class="num">WAN hourly</th><th class="num">Wi-Fi raw</th><th class="num">Wi-Fi hourly</th>
+          <th class="num">Space freed (est.)</th></tr></thead>
+        <tbody id="monthRows"></tbody>
+      </table>
+    </div>
+    <div class="controls">
+      <a href="/api/db/backup"><button>Download backup first</button></a>
+      <button class="danger" id="del" disabled>Delete selected months</button>
+      <span class="sub" id="selInfo"></span>
+    </div>
+    <div id="result"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const getJSON = async url => { const r = await fetch(url); if (r.status === 401) { location.href = "/login?next=/database"; throw new Error("login required"); } if (!r.ok) throw new Error(url + " -> " + r.status); return r.json(); };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const fmtBytes = b => b == null ? "-" : b >= 1e9 ? (b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? (b / 1e6).toFixed(1) + " MB" : b >= 1e3 ? (b / 1e3).toFixed(0) + " KB" : b + " B";
+const fmtN = n => Number(n).toLocaleString();
+const fmtTs = t => t ? new Date(t * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short", timeZone: TZ }) : "-";
+const monthName = m => new Date(m + "-01T00:00:00").toLocaleDateString([], { month: "long", year: "numeric" });
+const TIME_COLS = new Set(["ts", "h", "first_seen", "last_seen"]);
+let offset = 0, total = 0, MONTHS = [];
+
+async function loadTables() {
+  const r = await getJSON("/api/db/tables");
+  const rows = r.tables.reduce((a, t) => a + t.rows, 0);
+  $("tiles").innerHTML = `
+    <div class="tile"><span class="sub">Database file</span><b>${fmtBytes(r.file_bytes)}</b></div>
+    <div class="tile"><span class="sub">Write-ahead log</span><b>${fmtBytes(r.wal_bytes)}</b></div>
+    <div class="tile"><span class="sub">Total rows</span><b>${fmtN(rows)}</b></div>`;
+  $("dbPath").textContent = r.path;
+  $("tableRows").innerHTML = r.tables.map(t => `<tr>
+    <td><b>${t.name}</b></td><td class="num">${fmtN(t.rows)}</td><td>${fmtTs(t.oldest)}</td><td>${fmtTs(t.newest)}</td>
+    <td class="num">${fmtBytes(t.bytes)}</td><td><button data-t="${t.name}">View rows</button></td></tr>`).join("");
+  if (!$("tableSel").options.length) r.tables.forEach(t => $("tableSel").add(new Option(t.name, t.name)));
+}
+$("tableRows").onclick = e => {
+  const t = e.target.dataset.t; if (!t) return;
+  $("tableSel").value = t; offset = 0; loadRows(); $("tableSel").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+
+async function loadRows() {
+  const limit = +$("limit").value;
+  const r = await getJSON(`/api/db/rows?table=${$("tableSel").value}&limit=${limit}&offset=${offset}`);
+  total = r.total;
+  $("rowHead").innerHTML = "<tr>" + r.columns.map(c => `<th>${esc(c)}</th>`).join("") + "</tr>";
+  $("rowBody").innerHTML = r.rows.length ? r.rows.map(row => "<tr>" + row.map((v, i) =>
+    TIME_COLS.has(r.columns[i]) ? `<td class="mono" title="${v}">${fmtTs(v)}</td>` : `<td class="mono">${esc(v)}</td>`).join("") + "</tr>").join("")
+    : `<tr class="empty-row"><td colspan="${r.columns.length}">No rows</td></tr>`;
+  const to = Math.min(offset + limit, total);
+  $("pageInfo").textContent = total ? `${fmtN(offset + 1)}–${fmtN(to)} of ${fmtN(total)}` : "0 rows";
+  $("prev").disabled = offset <= 0; $("next").disabled = offset + limit >= total;
+}
+$("tableSel").onchange = () => { offset = 0; loadRows(); };
+$("limit").onchange = () => { offset = 0; loadRows(); };
+$("prev").onclick = () => { offset = Math.max(0, offset - +$("limit").value); loadRows(); };
+$("next").onclick = () => { offset += +$("limit").value; loadRows(); };
+
+/* ---------- cleanup ---------- */
+const picked = () => [...document.querySelectorAll("#monthRows input:checked")].map(i => i.value);
+function updateSel() {
+  const p = picked(), est = MONTHS.filter(m => p.includes(m.month)).reduce((a, m) => a + m.est_bytes, 0);
+  $("del").disabled = !p.length;
+  $("selInfo").textContent = p.length ? `${p.length} month${p.length > 1 ? "s" : ""} selected · about ${fmtBytes(est)} will be freed` : "Select one or more months";
+  $("all").checked = p.length && p.length === MONTHS.length;
+}
+async function loadMonths() {
+  MONTHS = (await getJSON("/api/db/months")).months;
+  $("monthRows").innerHTML = MONTHS.length ? MONTHS.map(m => `<tr>
+    <td><input type="checkbox" value="${m.month}"></td>
+    <td><b>${monthName(m.month)}</b>${m.current ? ' <span class="sub">(current month)</span>' : ""}</td>
+    <td class="num">${fmtN(m.rows.samples)}</td><td class="num">${fmtN(m.rows.samples_hourly)}</td>
+    <td class="num">${fmtN(m.rows.client_samples)}</td><td class="num">${fmtN(m.rows.client_hourly)}</td>
+    <td class="num">${fmtBytes(m.est_bytes)}</td></tr>`).join("")
+    : `<tr class="empty-row"><td colspan="7">No data in the database</td></tr>`;
+  updateSel();
+}
+$("monthRows").onchange = updateSel;
+$("all").onchange = e => { document.querySelectorAll("#monthRows input").forEach(i => i.checked = e.target.checked); updateSel(); };
+
+$("del").onclick = async () => {
+  const p = picked(); if (!p.length) return;
+  const names = p.map(monthName).join(", ");
+  const warn = p.includes(MONTHS.find(m => m.current)?.month) ? "\n\nThis includes the CURRENT month." : "";
+  const typed = prompt(`Permanently delete all data for:\n${names}${warn}\n\nType DELETE to confirm.`);
+  if (typed !== "DELETE") return;
+  $("del").disabled = true; $("result").innerHTML = `<div class="msg">Deleting and compacting the database… this can take a while.</div>`;
+  try {
+    const r = await fetch("/api/db/delete", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ months: p, confirm: typed }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    const n = Object.values(j.deleted).reduce((a, b) => a + b, 0);
+    $("result").innerHTML = `<div class="msg ok">Deleted ${fmtN(n)} rows. Database size: ${fmtBytes(j.bytes_before)} → ${fmtBytes(j.bytes_after)}
+      (freed ${fmtBytes(Math.max(0, j.bytes_before - j.bytes_after))}).${j.vacuum_error ? " Compacting failed: " + esc(j.vacuum_error) : ""}</div>`;
+  } catch (e) {
+    $("result").innerHTML = `<div class="msg err">${esc(e.message)}</div>`;
+  }
+  await Promise.all([loadTables(), loadMonths(), loadRows()]);
+};
+
+(async () => {
+  try {
+    const info = await getJSON("/api/info");
+    $("info").textContent = `${info.router} · ${info.interface}`;
+  } catch (e) { console.error(e); }
+  try { await loadTables(); await Promise.all([loadRows(), loadMonths()]); } catch (e) { console.error(e); }
+})();
+</script>
+<script src="/common.js"></script>
+</body>
+</html>
