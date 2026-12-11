@@ -9,6 +9,22 @@ A self-hosted web dashboard that tracks internet usage on a MikroTik router.
 
 It is a single Python (Flask) service. SNMP is built in, so no net-snmp tools are needed.
 
+## Screenshots
+
+The screenshots use demo data: the devices, addresses and traffic are made up.
+
+**WAN usage**: router health, billing cycle, tunnels, latency and live speed
+
+![WAN usage dashboard](docs/screenshots/wan-dashboard.png)
+
+**Wi-Fi devices**: who is connected, live speed per device and daily totals
+
+![Wi-Fi devices page](docs/screenshots/wifi-devices.png)
+
+**History**: monthly WAN and per-device usage
+
+![History page](docs/screenshots/history.png)
+
 ## Install
 
 Download the latest release archive from the [Releases](https://github.com/dcenterd/GateKeeperZ/releases) page, then run the installer:
