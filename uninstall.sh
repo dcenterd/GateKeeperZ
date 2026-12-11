@@ -1,5 +1,5 @@
 #!/bin/sh
-# MikroTik Traffic Checker - uninstaller.
+# GateKeeperZ - uninstaller.
 #   sudo ./uninstall.sh          remove service + program, KEEP database, backups and config
 #   sudo ./uninstall.sh --purge  remove everything, including the database and the service user
 set -eu

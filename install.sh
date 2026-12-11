@@ -1,5 +1,5 @@
 #!/bin/sh
-# MikroTik Traffic Checker - installer wizard for any Linux.
+# GateKeeperZ - installer wizard for any Linux.
 #
 #   sudo ./install.sh              interactive wizard (install, upgrade or reconfigure)
 #   sudo ./install.sh --upgrade    non-interactive: update the program files of an existing install, keep data
@@ -170,7 +170,7 @@ install_program() {
   # launcher used by OpenRC / SysV / manual starts (systemd reads the env file itself)
   cat > "$APP_DIR/run.sh" <<EOF
 #!/bin/sh
-# Starts MikroTik Traffic Checker with the settings from $ENV_FILE
+# Starts GateKeeperZ with the settings from $ENV_FILE
 set -a; . "$ENV_FILE"; set +a
 cd "$DATA_DIR"
 exec "$APP_DIR/venv/bin/python" "$APP_DIR/mikrotik_usage.py"
@@ -215,7 +215,7 @@ PY
 
 # ------------------------------------------------------------------ wizard
 wizard() {
-  printf '\n%sMikroTik Traffic Checker - setup wizard%s\n' "$B" "$N"
+  printf '\n%sGateKeeperZ - setup wizard%s\n' "$B" "$N"
   echo "Press Enter to accept the value in [brackets]."
   echo
   echo "On the router first enable SNMP for this machine, e.g.:"
@@ -289,7 +289,7 @@ write_env() {
   say "Writing $ENV_FILE"
   TMPF="$(mktemp)"
   {
-    echo "# MikroTik Traffic Checker configuration - written by install.sh on $(date)"
+    echo "# GateKeeperZ configuration - written by install.sh on $(date)"
     echo "# Edit, then restart the service. Every MT_* option is described at the top of $APP_DIR/mikrotik_usage.py"
     echo "MT_HOST=$(q "$MT_HOST")"
     echo "MT_SNMP_COMMUNITY=$(q "$MT_SNMP_COMMUNITY")"
@@ -351,7 +351,7 @@ install_service() {
     say "Installing systemd service $APP_NAME"
     cat > "/etc/systemd/system/$APP_NAME.service" <<EOF
 [Unit]
-Description=MikroTik Traffic Checker (SNMP usage dashboard)
+Description=GateKeeperZ (MikroTik usage dashboard)
 Wants=network-online.target
 After=network-online.target
 
@@ -383,7 +383,7 @@ EOF
     say "Installing OpenRC service $APP_NAME"
     cat > "/etc/init.d/$APP_NAME" <<EOF
 #!/sbin/openrc-run
-name="MikroTik Traffic Checker"
+name="GateKeeperZ"
 description="SNMP usage dashboard for MikroTik routers"
 command="$APP_DIR/run.sh"
 command_user="$SVC_USER:$SVC_USER"
@@ -411,7 +411,7 @@ EOF
 # Required-Stop:     \$network \$remote_fs
 # Default-Start:     2 3 4 5
 # Default-Stop:      0 1 6
-# Short-Description: MikroTik Traffic Checker
+# Short-Description: GateKeeperZ
 ### END INIT INFO
 # chkconfig: 2345 90 10
 PIDF=$DATA_DIR/.service.pid

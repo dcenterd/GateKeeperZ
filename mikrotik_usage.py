@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MikroTik usage tracker (SNMP v2c, built-in Python SNMP client).
+GateKeeperZ: MikroTik usage tracker (SNMP v2c, built-in Python SNMP client).
 
 WAN usage
   - Polls the 64-bit rx/tx byte counters (IF-MIB ifHCInOctets / ifHCOutOctets) of one interface

@@ -1,4 +1,4 @@
-# MikroTik Traffic Checker: installing on any Linux machine
+# GateKeeperZ: installing on any Linux machine
 
 Works on Debian/Ubuntu/Raspberry Pi OS, Fedora/RHEL/Rocky/Alma, openSUSE, Arch and Alpine.
 Supported service managers: systemd, OpenRC and SysV init.
@@ -17,8 +17,8 @@ On RouterOS 7 with the `wifi` package, you also need a read-only user for the RE
 ## 2. Install
 Copy the release archive (made with `./package.sh`) to the machine, then run:
 ```
-tar xzf mikrotik-traffic-checker-*.tar.gz
-cd mikrotik-traffic-checker-*
+tar xzf gatekeeperz-*.tar.gz
+cd gatekeeperz-*
 sudo ./install.sh          # or: su -c ./install.sh
 ```
 The wizard:

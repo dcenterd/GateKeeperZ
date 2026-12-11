@@ -14,9 +14,9 @@ It is a single Python (Flask) service. SNMP is built in, so no net-snmp tools ar
 Download the latest release archive from the [Releases](https://github.com/dcenterd/GateKeeperZ/releases) page, then run the installer:
 
 ```sh
-curl -LO https://github.com/dcenterd/GateKeeperZ/releases/download/v2026.12.03/mikrotik-traffic-checker-2026.12.03.tar.gz
-tar xzf mikrotik-traffic-checker-*.tar.gz
-cd mikrotik-traffic-checker-*
+curl -LO https://github.com/dcenterd/GateKeeperZ/releases/download/v2026.12.11/gatekeeperz-2026.12.11.tar.gz
+tar xzf gatekeeperz-*.tar.gz
+cd gatekeeperz-*
 sudo ./install.sh
 ```
 
@@ -29,7 +29,7 @@ See [INSTALL.md](INSTALL.md) for router preparation, upgrading, uninstalling and
 ## Build a release archive from source
 
 ```sh
-./package.sh        # -> dist/mikrotik-traffic-checker-<version>.tar.gz
+./package.sh        # -> dist/gatekeeperz-<version>.tar.gz
 ```
 
 ## License

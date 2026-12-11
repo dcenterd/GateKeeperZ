@@ -1,12 +1,12 @@
 #!/bin/sh
 # Builds a release archive you can copy to any Linux machine:
-#   ./package.sh            -> dist/mikrotik-traffic-checker-<version>.tar.gz
-# On the target:  tar xzf mikrotik-traffic-checker-*.tar.gz && cd mikrotik-traffic-checker-* && sudo ./install.sh
+#   ./package.sh            -> dist/gatekeeperz-<version>.tar.gz
+# On the target:  tar xzf gatekeeperz-*.tar.gz && cd gatekeeperz-* && sudo ./install.sh
 # Only program files go in: no database, no .deploy.conf, no demo pages.
 set -eu
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(date +%Y.%m.%d)}"
-NAME="mikrotik-traffic-checker-$VERSION"
+NAME="gatekeeperz-$VERSION"
 FILES="mikrotik_usage.py index.html devices.html history.html database.html settings.html login.html style.css common.js tz.js check_today.py install.sh uninstall.sh INSTALL.md"
 
 python3 -m py_compile mikrotik_usage.py && rm -rf __pycache__
