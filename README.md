@@ -9,7 +9,9 @@ A self-hosted web dashboard that tracks internet usage on a MikroTik router.
 
 It is a single Python (Flask) service. SNMP is built in, so no net-snmp tools are needed.
 
-> **Compatibility:** tested on MikroTik RouterOS 7 and later.
+> **Compatibility:** tested on MikroTik RouterOS 7 and later, with GateKeeperZ running on a Raspberry Pi. It runs well there.
+>
+> **Security:** do not expose the dashboard to the internet. Keep it on your local network, and use a VPN (for example WireGuard on the router) to reach it from outside.
 
 ## Screenshots
 

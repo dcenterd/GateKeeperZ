@@ -4,6 +4,9 @@ Works on Debian/Ubuntu/Raspberry Pi OS, Fedora/RHEL/Rocky/Alma, openSUSE, Arch a
 Supported service managers: systemd, OpenRC and SysV init.
 
 Router: tested on MikroTik RouterOS 7 and later.
+Host: tested on a Raspberry Pi, where it runs well.
+
+> **Security:** do not expose the dashboard to the internet (no port forwarding to it). Keep it on your local network, and use a VPN (for example WireGuard on the router) to reach it from outside.
 
 ## 1. Prepare the router
 ```
