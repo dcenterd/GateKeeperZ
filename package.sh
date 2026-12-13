@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(date +%Y.%m.%d)}"
 NAME="gatekeeperz-$VERSION"
-FILES="mikrotik_usage.py index.html devices.html history.html database.html settings.html login.html style.css common.js tz.js check_today.py install.sh uninstall.sh INSTALL.md"
+FILES="mikrotik_usage.py index.html devices.html history.html database.html settings.html login.html style.css common.js chart-hover.js tz.js check_today.py install.sh uninstall.sh INSTALL.md"
 
 python3 -m py_compile mikrotik_usage.py && rm -rf __pycache__
 sh -n install.sh && sh -n uninstall.sh

@@ -49,6 +49,8 @@
           </select></div>
         <div class="field"><label>Billing cycle starts on day (1–28)</label><input type="number" data-key="cycle_day" min="1" max="28"></div>
         <div class="field"><label>Auto-delete data older than N months (0 = keep, see MT_HISTORY_DAYS)</label><input type="number" data-key="keep_months" min="0" max="120"></div>
+        <div class="field"><label>NAT addresses to keep and show, per list (1–100, default 10)</label><input type="number" data-key="wanip_keep" min="1" max="100" placeholder="10"></div>
+        <div class="field"><label>Keep interface up/down logs for N days (7–365, default 30; under 30 makes "Last 30 days" downtime incomplete)</label><input type="number" data-key="if_keep_days" min="7" max="365" placeholder="30"></div>
       </div>
       <div class="controls"><button class="primary" data-save>Save</button></div><div data-msg></div>
     </section>

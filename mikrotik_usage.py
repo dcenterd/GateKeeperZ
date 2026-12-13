@@ -1176,6 +1176,11 @@ def common_js():
     return send_from_directory(BASE, "common.js")
 
 
+@app.route("/chart-hover.js")
+def chart_hover_js():
+    return send_from_directory(BASE, "chart-hover.js")
+
+
 def server_tz_name():
     return boot_tz_name()
 
@@ -1285,6 +1290,8 @@ SCHEMA = {
     "rf_now": ("int", 5, 2, 86400),
     "rf_usage": ("int", 30, 2, 86400),
     "rf_wanip": ("int", 1800, 2, 86400),
+    "wanip_keep": ("int", 10, 1, 100),           # NAT addresses kept and shown, per list
+    "if_keep_days": ("int", 30, 7, 365),         # days of interface up/down logs to keep
     "rf_health": ("int", 30, 2, 86400),
     "rf_latency": ("int", 30, 2, 86400),
     "rf_quality": ("int", 60, 2, 86400),
@@ -2012,7 +2019,9 @@ def maintenance():
         try:
             with db() as con:
                 con.execute("DELETE FROM alert_state WHERE ts < ?", (int(time.time()) - 40 * 86400,))
-                con.execute("DELETE FROM if_events WHERE ts < ?", (int(time.time()) - 90 * 86400,))
+                # old up/down logs go, but each interface keeps its latest one: that is its current state
+                con.execute("DELETE FROM if_events WHERE ts < ? AND id NOT IN (SELECT MAX(id) FROM if_events GROUP BY name)",
+                            (int(time.time()) - cfg_all()["if_keep_days"] * 86400,))
                 if_prune(con)
             nf_purge()
         except sqlite3.Error:
@@ -2461,6 +2470,10 @@ def api_interfaces():
                          "comment": "", "watched": True, "since": r[1] if r and not r[0] else None})
         events = [{"ts": t, "name": n, "up": bool(u)} for t, n, u in
                   con.execute("SELECT ts, name, up FROM if_events ORDER BY id DESC LIMIT 20")]
+        for x in res + gone:                     # each watched interface's own last changes, newest first, for its tile
+            if x["watched"]:
+                x["events"] = [{"ts": t, "up": bool(u)} for t, u in
+                               con.execute("SELECT ts, up FROM if_events WHERE name = ? ORDER BY id DESC LIMIT 7", (x["name"],))]
     return jsonify(ts=IFACES["ts"], error=IFACES["error"], explicit=get_setting("if_watch") is not None,
                    interfaces=res + gone, events=events)
 
@@ -3782,16 +3795,52 @@ def fetch_internal_ip():
     return _fetch_ip("https://ipnumberia.com/", parse)
 
 
+def _ip_country(ip):
+    """Two-letter country code of a public IP from RDAP (rdap.org), cached in nf_owner for 30 days. "" if unknown."""
+    try:
+        if not ipaddress.ip_address(ip).is_global:
+            return ""
+    except ValueError:
+        return ""
+    now = int(time.time())
+    with nf_db() as con:
+        row = con.execute("SELECT country, ts FROM nf_owner WHERE ip = ?", (ip,)).fetchone()
+    if row and now - row[1] < 30 * 86400:
+        return (row[0] or "").upper()
+    req = urllib.request.Request(f"https://rdap.org/ip/{ip}", headers={"Accept": "application/rdap+json", "User-Agent": "traffic-checker"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        info = _rdap_parse(json.load(r))
+    with nf_db() as con:
+        con.execute("INSERT INTO nf_owner (ip, holder, network, handle, country, range, ts) VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(ip) DO UPDATE SET holder = excluded.holder, network = excluded.network, handle = excluded.handle, "
+                    "country = excluded.country, range = excluded.range, ts = excluded.ts",
+                    (ip, info["holder"], info["network"], info["handle"], info["country"], info["range"], now))
+    return info["country"].upper()
+
+
 def _log_ip(key, ip, now):
     log = json.loads(get_setting(key, "[]") or "[]")
-    if not log or log[0]["ip"] != ip:
-        set_setting(key, json.dumps(([{"ip": ip, "ts": now}] + log)[:10]))
+    changed = not log or log[0]["ip"] != ip
+    if changed:
+        log = [{"ip": ip, "ts": now}] + log
+    keep = cfg_all()["wanip_keep"]
+    changed = changed or len(log) > keep
+    log = log[:keep]
+    for e in log:                                   # fill in the country of any entry that lacks one (new or older)
+        if "cc" not in e:
+            try:
+                e["cc"] = _ip_country(e["ip"])
+                changed = True
+            except Exception as exc:
+                print(f"Country lookup failed ({e['ip']}):", exc)
+    if changed:
+        set_setting(key, json.dumps(log))
 
 
 @app.route("/api/wan/ip")
 def wan_ip_api():
     """Public IP (ifconfig.me) and internal NAT IP (ipnumberia.com), each looked up at most every `rf_wanip`
-    seconds, with the last 10 addresses of each."""
+    seconds, with the last `wanip_keep` addresses of each."""
     global _wanip_try
     now = int(time.time())
     if now - _wanip_try >= max(60, cfg_all()["rf_wanip"]):
@@ -3801,8 +3850,9 @@ def wan_ip_api():
                 _log_ip(key, fn(), now)
             except Exception as exc:
                 print(f"IP lookup failed ({key}):", exc)
-    log = json.loads(get_setting("wan_ip_log", "[]") or "[]")
-    ilog = json.loads(get_setting("wan_ip_int_log", "[]") or "[]")
+    keep = cfg_all()["wanip_keep"]
+    log = json.loads(get_setting("wan_ip_log", "[]") or "[]")[:keep]
+    ilog = json.loads(get_setting("wan_ip_int_log", "[]") or "[]")[:keep]
     return jsonify(wan_ip=log[0]["ip"] if log else "", wan_iface=IFACE, history=log,
                    int_ip=ilog[0]["ip"] if ilog else "", int_history=ilog)
 
@@ -4674,8 +4724,17 @@ def _rdap_parse(j):
                 break
     cidrs = [f"{c.get('v4prefix') or c.get('v6prefix')}/{c.get('length')}" for c in j.get("cidr0_cidrs") or []]
     rng = ", ".join(cidrs) or (f"{j.get('startAddress')} - {j.get('endAddress')}" if j.get("startAddress") else "")
+    country = j.get("country") or ""
+    if not country:                       # ARIN often leaves it out: take it from the registrant's postal address
+        for e in walk(j.get("entities")):
+            for item in (e.get("vcardArray") or [None, []])[1]:
+                if item and item[0] == "adr" and "registrant" in (e.get("roles") or []):
+                    last = str((item[1] or {}).get("label", "")).strip().splitlines()[-1:] or [""]
+                    country = {"united states": "US", "canada": "CA"}.get(last[0].strip().lower(), "")
+            if country:
+                break
     return {"holder": holder or j.get("name") or "", "network": j.get("name") or "", "handle": j.get("handle") or "",
-            "country": j.get("country") or "", "range": rng}
+            "country": country, "range": rng}
 
 
 @app.route("/api/netflow/owner")

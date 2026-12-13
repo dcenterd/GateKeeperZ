@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WAN Usage · GATEKEEPERZ</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/chart-hover.js"></script>
 <link rel="stylesheet" href="/style.css">
 <script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <script src="/tz.js"></script>
@@ -36,7 +37,6 @@
   <section class="card" id="ifCard" hidden>
     <h2>Interfaces &amp; tunnels <span class="sub" id="ifStamp"></span></h2>
     <div id="ifGrid" class="tiles"></div>
-    <div class="sub" id="ifEvents"></div>
     <div class="controls">
       <label class="inline">View <select id="ifPick"></select></label>
       <label class="inline">Window
@@ -436,6 +436,7 @@ const weekChart = new Chart(document.getElementById("weekChart"), {
     layout: { padding: { top: 22 } },
     interaction: { mode: "index", intersect: false },
     plugins: {
+      hoverLine: false,
       legend: { display: false },
       tooltip: { callbacks: {
         label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
@@ -513,7 +514,8 @@ const hourChart = new Chart(document.getElementById("hourChart"), {
   options: {
     maintainAspectRatio: false,
     layout: { padding: { top: 18 } },
-    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMB(c.parsed.y)}` } } },
+    interaction: { mode: "nearest", intersect: true },       // no hover line here (see chart-hover.js)
+    plugins: { hoverLine: false, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMB(c.parsed.y)}` } } },
     scales: { y: { beginAtZero: true, title: { display: true, text: "MB per hour" } } },
   },
   plugins: [pointValues],
@@ -710,12 +712,13 @@ document.getElementById("snmpTest").onclick = async e => {
 };
 
 let WANIP = {};
+const ipFlag = cc => /^[A-Z]{2}$/.test(cc || "") ? `<img class="ipFlag" src="https://flagcdn.com/w20/${cc.toLowerCase()}.png" alt="" title="${cc}" width="16" height="12" loading="lazy"><span class="ipCc">${cc}</span>` : "";
 const ipLog = h => (h || []).length ? `<div class="ipLog">${h.map((x, i) =>
-  `<div class="${i ? "ipOld" : "ipNew"}"><span>${esc(x.ip)}</span><span>${i ? "from " : "since "}${new Date(x.ts * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ })}</span></div>`).join("")}</div>` : "";
+  `<div class="${i ? "ipOld" : "ipNew"}"><span>${ipFlag(x.cc)}${esc(x.ip)}</span><span>${i ? "from " : "since "}${new Date(x.ts * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ })}</span></div>`).join("")}</div>` : "";
 async function refreshWanIp() {
   try { WANIP = await getJSON("/api/wan/ip"); document.getElementById("wanIpTiles").innerHTML = `<div class="tile" data-tid="nat-addresses"><span class="sub">NAT Addresses</span>
-           <div class="sub" style="margin-top:8px">External NAT address</div><b>${esc(WANIP.wan_ip) || "-"}</b>${ipLog(WANIP.history)}
-           <div class="sub" style="margin-top:12px">Internal NAT address</div><b>${esc(WANIP.int_ip) || "-"}</b>${ipLog(WANIP.int_history)}</div>`; } catch (e) { console.error(e); }
+           <div class="sub" style="margin-top:8px">External NAT address</div><b>${ipFlag((WANIP.history || [])[0]?.cc)}${esc(WANIP.wan_ip) || "-"}</b>${ipLog(WANIP.history)}
+           <div class="sub" style="margin-top:12px">Internal NAT address</div><b>${ipFlag((WANIP.int_history || [])[0]?.cc)}${esc(WANIP.int_ip) || "-"}</b>${ipLog(WANIP.int_history)}</div>`; } catch (e) { console.error(e); }
 }
 
 async function refreshUsage() {
@@ -1271,6 +1274,21 @@ async function refreshDisk() {
            (hot ? ' <span class="badge warn">getting full</span>' : ""));
   } catch (e) { document.getElementById("diskTiles").innerHTML = ""; }
 }
+/* An interface's last outages, newest first: ▼ when it went down → ▲ when it came back · how long */
+const IF_DN = '<span class="ifDn">▼</span>', IF_UP = '<span class="ifUp">▲</span>';
+const ifDur = s => s < 60 ? "<1 min" : s < 3600 ? Math.round(s / 60) + " min" : s < 86400 ? (s / 3600).toFixed(1) + " h" : (s / 86400).toFixed(1) + " d";
+const sameDay = (a, b) => new Date(a * 1000).toLocaleDateString([], { timeZone: TZ }) === new Date(b * 1000).toLocaleDateString([], { timeZone: TZ });
+function ifOutages(ev) {
+  const out = [], e = ev || [], now = Date.now() / 1000;
+  for (let k = 0; k < e.length && out.length < 3; k++) {        // newest first: a "down" pairs with the "up" just before it in the list
+    if (e[k].up) continue;
+    const back = k > 0 && e[k - 1].up ? e[k - 1].ts : null;
+    out.push(back
+      ? `<span><i>${IF_DN} ${fmtDT(e[k].ts)}</i> → <i>${IF_UP} ${sameDay(e[k].ts, back) ? fmtTime(back) : fmtDT(back)}</i></span><span class="ifDur">${ifDur(back - e[k].ts)}</span>`
+      : `<span><i>${IF_DN} ${fmtDT(e[k].ts)}</i></span><span class="ifDur">down ${ifDur(now - e[k].ts)}</span>`);
+  }
+  return out.length ? `<div class="ifLog">${out.map(x => `<div>${x}</div>`).join("")}</div>` : "";
+}
 async function refreshIfaces() {
   try {
     const j = await getJSON("/api/interfaces");
@@ -1279,9 +1297,8 @@ async function refreshIfaces() {
     if (w.length && !ifCharts.length) refreshIfChart();
     document.getElementById("ifGrid").innerHTML = w.map(i => tile(esc(i.name),
       !i.admin_up ? "disabled" : i.up ? '<span style="color:var(--ok)">▲ UP</span>' : '<span style="color:#d92d20">▼ DOWN</span>',
-      esc(i.type) + (i.comment ? " · " + esc(i.comment) : "") + (i.since ? " · since " + fmtDT(i.since) : ""))).join("");
-    document.getElementById("ifEvents").textContent = j.events.length ? "Recent: " +
-      j.events.slice(0, 5).map(e => `${e.name} ${e.up ? "up" : "down"} ${fmtDT(e.ts)}`).join(" · ") : "";
+      esc(i.type) + (i.comment ? " · " + esc(i.comment) : "") + (i.since ? " · since " + fmtDT(i.since) : ""),
+      ifOutages(i.events))).join("");
     document.getElementById("ifStamp").textContent = j.error ? "(router read failed)" : "";
   } catch (e) { console.error(e); }
 }

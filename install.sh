@@ -23,7 +23,7 @@ CONF_DIR="${CONF_DIR:-/etc/$APP_NAME}"
 ENV_FILE="$CONF_DIR/$APP_NAME.env"
 SVC_USER="${SVC_USER:-$APP_NAME}"
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_FILES="mikrotik_usage.py index.html devices.html history.html database.html settings.html login.html style.css common.js tz.js check_today.py"
+APP_FILES="mikrotik_usage.py index.html devices.html history.html database.html settings.html login.html style.css common.js chart-hover.js tz.js check_today.py"
 
 # ------------------------------------------------------------------ helpers
 if [ -t 1 ]; then B="$(printf '\033[1m')"; G="$(printf '\033[32m')"; Y="$(printf '\033[33m')"; R="$(printf '\033[31m')"; N="$(printf '\033[0m')"

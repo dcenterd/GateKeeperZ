@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Wi-Fi Devices · GATEKEEPERZ</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/chart-hover.js"></script>
 <link rel="stylesheet" href="/style.css">
 <script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <script src="/tz.js"></script>
@@ -474,7 +475,7 @@ const weekChart = new Chart(document.getElementById("weekChart"), {
   type: "bar", data: { labels: [], datasets: [] },
   options: { maintainAspectRatio: false, layout: { padding: { top: 22 } },
     interaction: { mode: "index", intersect: false },
-    plugins: { legend: { position: "bottom" },
+    plugins: { hoverLine: false, legend: { position: "bottom" },
       tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
                               footer: it => "Total: " + fmtGB(it.reduce((a, c) => a + c.parsed.y, 0)) } } },
     scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } } },
@@ -504,7 +505,8 @@ const hours = [...Array(24).keys()].map(h => pad(h) + ":00");
 const hourChart = new Chart(document.getElementById("hourChart"), {
   type: "line", data: { labels: hours, datasets: [] },
   options: { maintainAspectRatio: false, layout: { padding: { top: 18 } },
-    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMB(c.parsed.y)}` } } },
+    interaction: { mode: "nearest", intersect: true },       // no hover line here (see chart-hover.js)
+    plugins: { hoverLine: false, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtMB(c.parsed.y)}` } } },
     scales: { y: { beginAtZero: true, title: { display: true, text: "MB per hour" } } } },
   plugins: [pointValues]
 });
@@ -748,7 +750,7 @@ const sigChart = new Chart(document.getElementById("sigChart"), {
   type: "line", data: { labels: [], datasets: [] },
   plugins: [sigLabels],
   options: { maintainAspectRatio: false, layout: { padding: { right: 200 } }, interaction: { mode: "index", intersect: false },
-    plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y} dBm` } } },
+    plugins: { hoverLine: false, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y} dBm` } } },
     scales: { y: { suggestedMin: -90, suggestedMax: -30, title: { display: true, text: "dBm" } } } }
 });
 async function refreshSignal() {

@@ -288,6 +288,8 @@ details.q-how table { margin-top:8px; }
 .tile .ipLog div { display:flex; justify-content:space-between; gap:8px; }
 .tile .ipLog .ipOld, .tile .ipLog .ipNew { color:var(--accent); }
 .tile .ipLog .ipNew { font-weight:600; }
+.ipFlag { width:16px; height:12px; margin-right:4px; vertical-align:-1px; border-radius:2px; box-shadow:0 0 0 1px rgba(0,0,0,.15); }
+.ipCc { font-size:.72em; font-weight:600; opacity:.75; margin-right:6px; letter-spacing:.03em; }
 
 .bkProg { display:flex; align-items:center; gap:12px; margin:8px 0; }
 
@@ -344,3 +346,10 @@ details.q-how table { margin-top:8px; }
 .lat-sel .h { position:absolute; top:0; bottom:0; width:14px; cursor:ew-resize; }
 .lat-sel .h::after { content:""; position:absolute; top:30%; bottom:30%; left:5px; width:4px; border-radius:2px; background:var(--accent); }
 .lat-sel .h.l { left:-2px; } .lat-sel .h.r { right:-2px; }
+/* interface tiles: last outages, one per line (▼ went down → ▲ came back · duration) */
+.tile .ifLog { margin-top:6px; display:grid; gap:2px; font-size:.76rem; color:var(--muted); }
+.tile .ifLog > div { display:flex; justify-content:space-between; align-items:baseline; gap:8px; }
+.tile .ifLog i { font-style:normal; white-space:nowrap; }
+.tile .ifLog .ifDn { color:#d92d20; }
+.tile .ifLog .ifUp { color:var(--ok); }
+.tile .ifLog .ifDur { font-weight:600; color:var(--text); white-space:nowrap; }

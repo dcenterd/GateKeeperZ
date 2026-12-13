@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/style.css">
 <script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="/chart-hover.js"></script>
 <script src="/tz.js"></script>
 </head>
 <body>
@@ -135,7 +136,7 @@ const wanChart = new Chart($("wanChart"), {
   ]},
   options: {
     maintainAspectRatio: false, layout: { padding: { top: 56 } }, interaction: { mode: "index", intersect: false },
-    plugins: { legend: { position: "bottom" },
+    plugins: { hoverLine: false, legend: { position: "bottom" },
       tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
                               footer: it => "Total: " + fmtGB(it.reduce((a, c) => a + c.parsed.y, 0)) } } },
     scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } },
@@ -148,7 +149,7 @@ const devChart = new Chart($("devChart"), {
   type: "bar", data: { labels: [], datasets: [] },
   options: {
     maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
-    plugins: { legend: { display: false },
+    plugins: { hoverLine: false, legend: { display: false },
       tooltip: { itemSort: (a, b) => b.parsed.y - a.parsed.y,
                  filter: i => i.parsed.y > 0,
                  callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
