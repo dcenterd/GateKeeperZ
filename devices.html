@@ -90,7 +90,7 @@
       <span class="sub" id="weekRange"></span>
     </div>
     <script>try { const v = localStorage.getItem("mtWeekView"); if (v) document.getElementById("weekView").value = v; } catch (e) {}</script>
-    <div class="sub">Each bar is one day. The colored blocks are the devices; the number on top is the day's total.</div>
+    <div class="sub">Each bar is one day. The colored blocks are the devices (busiest at the bottom, the quietest grouped as gray "Others"); the number on top is the day's total. Hover a block or a name to pick out that device.</div>
     <div class="chart-box"><canvas id="weekChart"></canvas></div>
   </section>
 
@@ -106,7 +106,7 @@
         </select>
       </label>
       <label class="inline">Chart
-        <select id="hourStyle"><option value="line">Line</option><option value="bars">Rounded bars</option><option value="clock">24-hour round chart</option><option value="donut">Donut</option></select>
+        <select id="hourStyle"><option value="line">Line</option><option value="bars">Rounded bars</option><option value="donut">Donut</option></select>
       </label>
       <label class="inline"><input type="checkbox" id="showNums"> Show numbers on graph</label>
     </div>
@@ -157,7 +157,7 @@
       <label class="inline">Sort by <select id="nfuDir"><option value="total">Total</option><option value="rx">Download</option><option value="tx">Upload</option></select></label>
       <label class="inline">Show <select id="nfuLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></label>
       <div class="tabs" id="nfuTabs"><button data-by="site" class="on">Sites</button><button data-by="service">Services</button></div>
-      <button type="button" id="nfuOwnAll" title="Look up the owner of every unnamed IP address in these cards">Look up unnamed IPs</button>
+      <button type="button" id="nfuOwnAll" title="Look up the owner of every unnamed IP address in these cards, from the offline list on this server">Look up unnamed IPs</button>
     </div>
     <div class="sub" id="nfuNote" style="margin:4px 0 8px"></div>
     <div class="nfu-grid" id="nfuGrid"></div>
@@ -170,7 +170,7 @@
       <label class="inline">Period <select id="nfDays"><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
       <label class="inline">Sort by <select id="nfDir"><option value="total">Total</option><option value="rx">Download</option><option value="tx">Upload</option></select></label>
       <div class="tabs" id="nfTabs"><button data-by="site" class="on">Sites</button><button data-by="service">Services</button></div>
-      <button type="button" id="nfOwnAll" title="Look up the owner of every IP address in this list">Look up all owners</button>
+      <button type="button" id="nfOwnAll" title="Look up the owner of every IP address in this list, from the offline list on this server">Look up all owners</button>
       <span class="sub" id="nfTotal"></span>
     </div>
     <div class="sub" id="nfNote" style="margin:4px 0 8px"></div>
@@ -229,17 +229,20 @@ const liveMinutes = () => {                          // window picked above: 15 
   return Math.max(1, Math.min(180, Math.round(sel === "custom" ? +document.getElementById("liveCustom").value || 15 : +sel)));
 };
 async function loadLive()   { LIVE = await getJSON("/api/devices/live?minutes=" + liveMinutes()); }
-async function loadWeek()   { WEEK = await getJSON("/api/devices/week?view=" + document.getElementById("weekView").value); fillDaySelect(); }
-async function loadHourly() { if (selDate) HOURLY = await getJSON("/api/devices/hourly?date=" + selDate); }
+async function loadWeek()   { WEEK = await getJSON("/api/devices/week?view=" + document.getElementById("weekView").value); }
+async function loadHourly() { fillDaySelect(); if (selDate) HOURLY = await getJSON("/api/devices/hourly?date=" + selDate); }
 
+// The Day list is its own last 30 days (newest first), so changing the weekly chart's view never moves the hourly chart.
+const DAY_CHOICES = 30;
 function fillDaySelect() {
-  const days = WEEK.days.filter(d => !d.future), dates = days.map(d => d.date);     // future days have no data
-  const same = daySel.options.length === dates.length && [...daySel.options].every((o, i) => o.value === dates[i]);
-  if (same) return;
+  const todayIso = window.todayIso(), t0 = Date.parse(todayIso + "T00:00:00Z");
+  const days = [...Array(DAY_CHOICES).keys()].map(k => new Date(t0 - k * 86400000))
+    .map(d => ({ date: d.toISOString().slice(0, 10), weekday: d.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }) }));
+  const dates = days.map(d => d.date);
+  if (daySel.options.length && daySel.options[0].value === dates[0]) return;       // already filled for today
   daySel.innerHTML = "";
-  const todayIso = window.todayIso();
   days.forEach(d => daySel.add(new Option(`${d.weekday} ${d.date}${d.date === todayIso ? " (today)" : ""}`, d.date)));
-  if (!dates.includes(selDate)) selDate = dates[dates.length - 1];
+  if (!dates.includes(selDate)) selDate = dates[0];
   daySel.value = selDate;
 }
 
@@ -456,6 +459,9 @@ document.getElementById("liveCustom").onchange = liveReload;
 document.getElementById("liveNums").onchange = () => liveChart.update("none");
 
 /* ---------- weekly stacked chart, day totals on top ---------- */
+// Busiest devices get their own block (busiest at the bottom); the rest are merged into one gray "Others" block.
+// Amounts are written inside blocks tall enough to hold them; hovering a block or a legend name fades every other device.
+const WEEK_TOP = 6, OTHERS_COLOR = "#9e9e9e";
 const dayVal = (mac, i) => (WEEK.devices[mac] || [])[i] || 0;
 const barTotals = {
   id: "barTotals",
@@ -465,26 +471,74 @@ const barTotals = {
     ctx.save(); ctx.font = "600 13px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = css("--text");
     WEEK.days.forEach((day, i) => {
       if (!meta.data[i] || day.future) return;
-      const total = shown().reduce((a, d) => a + dayVal(d.mac, i), 0);
+      const total = chart.data.datasets.reduce((a, ds, di) => a + (chart.isDatasetVisible(di) ? ds.data[i] || 0 : 0), 0);
       ctx.fillText(fmtGB(total), meta.data[i].x, chart.scales.y.getPixelForValue(total) - 6);
     });
     ctx.restore();
   }
 };
+const barValues = {
+  id: "barValues",
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx; ctx.save();
+    ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.fillStyle = "#fff";
+    chart.data.datasets.forEach((ds, di) => {
+      if (!chart.isDatasetVisible(di)) return;
+      ctx.globalAlpha = WEEK_HL < 0 || WEEK_HL === di ? 1 : .3;
+      chart.getDatasetMeta(di).data.forEach((bar, i) => {
+        const v = ds.data[i]; if (!(v >= 0.0005)) return;
+        const { x, y, base, width } = bar.getProps(["x", "y", "base", "width"], true), text = fmtGB(v);
+        if (Math.abs(base - y) < 15 || ctx.measureText(text).width + 6 > width) return;          // block too small for the number
+        ctx.strokeText(text, x, (y + base) / 2); ctx.fillText(text, x, (y + base) / 2);
+      });
+    });
+    ctx.restore();
+  }
+};
+let WEEK_HL = -1;                                                 // dataset being highlighted, -1 = none
+function weekHighlight(chart, di) {
+  if (di === WEEK_HL) return;
+  WEEK_HL = di;
+  chart.data.datasets.forEach((ds, k) => { ds.backgroundColor = di < 0 || k === di ? ds.baseColor : ds.baseColor + "40"; });
+  chart.update("none");
+}
 const weekChart = new Chart(document.getElementById("weekChart"), {
   type: "bar", data: { labels: [], datasets: [] },
   options: { maintainAspectRatio: false, layout: { padding: { top: 22 } },
     interaction: { mode: "index", intersect: false },
-    plugins: { hoverLine: false, legend: { position: "bottom" },
-      tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
-                              footer: it => "Total: " + fmtGB(it.reduce((a, c) => a + c.parsed.y, 0)) } } },
+    onHover: (e, _, chart) => {
+      const lg = chart.legend;                                  // over the legend: its own onHover/onLeave decide
+      if (lg && e.x >= lg.left && e.x <= lg.right && e.y >= lg.top && e.y <= lg.bottom) return;
+      const hit = chart.getElementsAtEventForMode(e, "point", { intersect: true }, false);
+      weekHighlight(chart, hit.length ? hit[0].datasetIndex : -1);
+    },
+    plugins: { hoverLine: false,
+      legend: { position: "bottom", onHover: (e, item, legend) => weekHighlight(legend.chart, item.datasetIndex),
+                onLeave: (e, item, legend) => weekHighlight(legend.chart, -1) },
+      // tooltip: only the block under the mouse (not every device), so it stays small and the bars stay visible
+      tooltip: { mode: "point", intersect: true, filter: c => c.parsed.y >= 0.0005,
+        callbacks: { title: it => it.length ? `${it[0].label} · day total ${fmtGB(weekChart.data.datasets.reduce((a, ds, di) => a + (weekChart.isDatasetVisible(di) ? ds.data[it[0].dataIndex] || 0 : 0), 0))}` : "",
+                     label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
+                     afterLabel: c => {
+                       if (!c.dataset.members) return "";
+                       const rows = c.dataset.members.map(d => [d.name, dayVal(d.mac, c.dataIndex)]).filter(([, v]) => v >= 0.0005).sort((a, b) => b[1] - a[1]);
+                       const top = rows.slice(0, 5).map(([n, v]) => `   · ${n}: ${fmtGB(v)}`);
+                       return rows.length > 5 ? top.concat(`   · +${rows.length - 5} more`) : top;
+                     } } } },
     scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } } },
-  plugins: [barTotals]
+  plugins: [barTotals, barValues]
 });
 function renderWeek() {
   weekChart.data.labels = WEEK.days.map(d => `${d.weekday} ${d.date.slice(5)}`);
-  weekChart.data.datasets = shown().map(d => ({
-    label: d.name, backgroundColor: colorOf(d), data: WEEK.days.map((_, i) => dayVal(d.mac, i)) }));
+  const weekSum = d => WEEK.days.reduce((a, _, i) => a + dayVal(d.mac, i), 0);
+  const devs = shown().sort((a, b) => weekSum(b) - weekSum(a));
+  const keep = devs.length > WEEK_TOP + 1 ? devs.slice(0, WEEK_TOP) : devs, rest = devs.slice(keep.length);
+  const sets = keep.map(d => ({ label: d.name, baseColor: colorOf(d), backgroundColor: colorOf(d), data: WEEK.days.map((_, i) => dayVal(d.mac, i)) }));
+  if (rest.length) sets.push({ label: `Others (${rest.length} devices)`, baseColor: OTHERS_COLOR, backgroundColor: OTHERS_COLOR, members: rest,
+    data: WEEK.days.map((_, i) => rest.reduce((a, d) => a + dayVal(d.mac, i), 0)) });
+  WEEK_HL = -1;
+  weekChart.data.datasets = sets;
   weekChart.update();
 }
 
@@ -510,11 +564,11 @@ const hourChart = new Chart(document.getElementById("hourChart"), {
     scales: { y: { beginAtZero: true, title: { display: true, text: "MB per hour" } } } },
   plugins: [pointValues]
 });
-/* ---------- chart style for the hourly chart: line / rounded bars / 24-hour round chart / donut (choice is remembered in this browser) ---------- */
+/* ---------- chart style for the hourly chart: line / rounded bars / donut (choice is remembered in this browser) ---------- */
 const HOUR_STACK = true;                       // true: bars stack (one segment per device); false: bars sit side by side (one per day)
-let hourStyle = "line", hourRound = null, hourRoundKind = "";
+let hourStyle = "line", hourRound = null;
 try { hourStyle = localStorage.getItem("mtHourStyle") || "line"; } catch (e) {}
-document.getElementById("hourStyle").value = hourStyle = ["line", "bars", "clock", "donut"].includes(hourStyle) ? hourStyle : "line";
+document.getElementById("hourStyle").value = hourStyle = ["line", "bars", "donut"].includes(hourStyle) ? hourStyle : "line";
 // hovering a donut slice: it pops out, the others fade, and its name + amount is printed in the middle
 function donutHover(e, els, chart) {
   const ds = chart.data.datasets[0], base = ds.baseColors || [], i = els.length ? els[0].index : -1, hex = /^#[0-9a-f]{6}$/i;
@@ -525,8 +579,28 @@ function donutHover(e, els, chart) {
   c.innerHTML = i < 0 ? c.dataset.total || "" :
     `<b style="font-size:1.5rem;color:${base[i]}">${fmtMB(ds.data[i])}</b><b>${esc(String(chart.data.labels[i]))}</b><span class="sub">${(ds.data[i] / (ds.data.reduce((a, v) => a + v, 0) || 1) * 100).toFixed(1)}%</span>`;
 }
+// writes each device's usage on its own donut slice (slices too thin for the text are left blank; hover still shows them)
+const donutValues = {
+  id: "donutValues",
+  afterDatasetsDraw(chart) {
+    const ds = chart.data.datasets[0], meta = chart.getDatasetMeta(0), sum = ds.data.reduce((a, v) => a + (v || 0), 0);
+    if (!sum) return;
+    const ctx = chart.ctx; ctx.save();
+    ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "700 12px system-ui, sans-serif";
+    ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(0,0,0,.55)"; ctx.fillStyle = "#fff";
+    meta.data.forEach((arc, i) => {
+      const v = ds.data[i]; if (!v || !chart.getDataVisibility(i)) return;
+      const { x, y, startAngle, endAngle, innerRadius, outerRadius } = arc.getProps(["x", "y", "startAngle", "endAngle", "innerRadius", "outerRadius"], true);
+      const mid = (startAngle + endAngle) / 2, r = (innerRadius + outerRadius) / 2, text = fmtMB(v);
+      if ((endAngle - startAngle) * r < ctx.measureText(text).width + 6) return;        // not enough room on this slice
+      const px = x + Math.cos(mid) * r, py = y + Math.sin(mid) * r;
+      ctx.strokeText(text, px, py); ctx.fillText(text, px, py);
+    });
+    ctx.restore();
+  }
+};
 function applyHourStyle() {
-  const style = hourStyle, round = style === "clock" || style === "donut", sets = hourChart.data.datasets;
+  const style = hourStyle, round = style === "donut", sets = hourChart.data.datasets;
   document.getElementById("hourBox").hidden = round;
   document.getElementById("hourRoundBox").hidden = !round;
   for (const id of ["hzNav", "hzRange"]) { const e = document.getElementById(id); if (e) e.hidden = round; }
@@ -539,31 +613,18 @@ function applyHourStyle() {
     hourChart.update();
     return;
   }
-  const tot = hours.map((_, i) => sets.reduce((a, s) => a + (s.data[i] || 0), 0));
-  if (hourRound && hourRoundKind !== style) { hourRound.destroy(); hourRound = null; }
   if (!hourRound) {
-    hourRoundKind = style;
-    hourRound = new Chart(document.getElementById("hourRound"), style === "clock" ? {
-      type: "polarArea", data: { labels: hours, datasets: [{ data: [], backgroundColor: [], borderColor: css("--card"), borderWidth: 1 }] },
-      options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `${hours[c.dataIndex]}: ${fmtMB(c.parsed.r)}` } } },
-        scales: { r: { ticks: { display: false }, grid: { color: css("--border") }, angleLines: { display: false },
-          pointLabels: { display: true, centerPointLabels: true, font: { size: 11 }, callback: (l, i) => i % 3 ? "" : l.slice(0, 2) } } } }
-    } : {
+    hourRound = new Chart(document.getElementById("hourRound"), {
       type: "doughnut", data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 3, borderColor: css("--card"), borderRadius: 6, spacing: 2, hoverOffset: 14 }] },
-      options: { maintainAspectRatio: false, cutout: "68%", onHover: donutHover, plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.label}: ${fmtMB(c.parsed)}` } } } }
+      plugins: [donutValues],
+      options: { maintainAspectRatio: false, cutout: "55%", onHover: donutHover, plugins: { legend: { position: "bottom" }, tooltip: { callbacks: { label: c => `${c.label}: ${fmtMB(c.parsed)}` } } } }
     });
   }
   const ds = hourRound.data.datasets[0], center = document.getElementById("hourCenter");
-  if (style === "clock") {
-    const mx = Math.max(1, ...tot), acc = css("--accent");
-    ds.data = tot; ds.backgroundColor = tot.map(v => acc + Math.round((.25 + .75 * v / mx) * 255).toString(16).padStart(2, "0"));
-    center.innerHTML = "";
-  } else {
-    const per = sets.map(s => s.data.reduce((a, v) => a + (v || 0), 0));
-    hourRound.data.labels = sets.map(s => s.short || s.label);
-    ds.data = per; ds.baseColors = sets.map(s => s.borderColor); ds.backgroundColor = ds.baseColors.slice();
-    center.dataset.total = center.innerHTML = `<b style="font-size:1.4rem">${fmtMB(per.reduce((a, v) => a + v, 0))}</b><span class="sub">${"this day"}</span>`;
-  }
+  const per = sets.map(s => s.data.reduce((a, v) => a + (v || 0), 0));
+  hourRound.data.labels = sets.map(s => s.short || s.label);
+  ds.data = per; ds.baseColors = sets.map(s => s.borderColor); ds.backgroundColor = ds.baseColors.slice();
+  center.dataset.total = center.innerHTML = `<b style="font-size:1.4rem">${fmtMB(per.reduce((a, v) => a + v, 0))}</b><span class="sub">${"this day"}</span>`;
   hourRound.update();
 }
 document.getElementById("hourStyle").onchange = e => {
@@ -801,29 +862,46 @@ const nfuMore = (key, v) => !v.more ? "" : `<div class="nfu-extra" ${nfuOpen.has
   <button type="button" class="nfu-more" data-k="${esc(key)}" aria-expanded="${nfuOpen.has(key)}">${nfuOpen.has(key) ? "Show less"
     : "+ " + v.more + " more"}</button>${nfuOpen.has(key) && v.more > v.extra.length ? `<div class="sub">${v.more - v.extra.length} more not shown</div>` : ""}`;
 const IP_LABEL = /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f]*:[0-9a-f:]+$/i;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-/* look up the owner of many IPs in one go (3 at a time); the server saves each result, then the lists refresh */
+/* small round progress ring (style in style.css) */
+const ringSvg = (cls = "") => `<svg class="ring ${cls}" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="8.5"/><circle class="fg" cx="10" cy="10" r="8.5"/></svg>`;
+const setRing = (svg, pct) => { svg.querySelector(".fg").style.strokeDashoffset = (53.41 * (1 - Math.max(0, Math.min(100, pct)) / 100)).toFixed(2); };
+/* look up the owner of many IPs in one go, from the offline owner list on this server (nothing is asked online).
+   A small round progress ring under the button shows how far it is. */
 async function lookupOwners(ips, btn) {
   const todo = [...new Set(ips)], label = btn.textContent;
   if (!todo.length) { btn.textContent = "Nothing to look up"; setTimeout(() => btn.textContent = label, 2500); return; }
-  btn.disabled = true; let done = 0, failed = 0;
-  const show = () => btn.textContent = `Looking up ${done} / ${todo.length}…`; show();
+  let pg = btn.parentElement.querySelector(".own-prog");
+  if (!pg) {
+    pg = document.createElement("div"); pg.className = "own-prog";
+    pg.innerHTML = ringSvg() + '<span class="sub"></span>';
+    btn.parentElement.appendChild(pg);
+  }
+  const ring = pg.querySelector(".ring"), txt = pg.querySelector(".sub");
+  clearTimeout(pg._hide); pg.hidden = false; setRing(ring, 0);
+  btn.disabled = true; let done = 0, found = 0, missing = 0, failed = 0, err = "";
+  const show = () => {
+    const pct = Math.round(done * 100 / todo.length);
+    setRing(ring, pct); ring.classList.toggle("bad", failed > 0);
+    btn.textContent = `Looking up ${done} / ${todo.length}…`;
+    txt.textContent = `${pct}% · ${done} of ${todo.length}` + (found ? ` · ${found} found` : "")
+      + (missing ? ` · ${missing} not in the offline list` : "") + (failed ? ` · ${failed} failed${err ? " (" + err + ")" : ""}` : "");
+  };
+  show();
   const one = async ip => {
-    let ok = false;
-    for (let t = 0; t < 4 && !ok; t++) {
-      try {
-        const r = await fetch("/api/netflow/owner?ip=" + encodeURIComponent(ip));
-        if (r.status === 429) { await sleep(8000); continue; }          // server limit reached: wait and retry
-        ok = r.ok; break;
-      } catch (e) { break; }
-    }
-    if (!ok) failed++;
+    try {
+      const r = await fetch("/api/netflow/owner?ip=" + encodeURIComponent(ip));
+      if (r.ok) found++;
+      else if (r.status === 404) missing++;
+      else { failed++; err = ((await r.json().catch(() => ({}))).error) || "error " + r.status; }
+    } catch (e) { failed++; err = "no connection"; }
     done++; show();
   };
   const queue = todo.slice();
-  await Promise.all([0, 1, 2].map(async () => { while (queue.length) await one(queue.shift()); }));
-  btn.disabled = false; btn.textContent = failed ? `${label} (${failed} failed)` : label;
+  await Promise.all([0, 1, 2, 3, 4, 5].map(async () => { while (queue.length) await one(queue.shift()); }));
+  btn.disabled = false; btn.textContent = label;
+  txt.textContent = "Done: " + txt.textContent;
+  pg._hide = setTimeout(() => { pg.hidden = true; }, 15000);              // leave the result up for a moment
   refreshNf(); refreshNfu();
 }
 async function refreshNfu() {

@@ -66,6 +66,8 @@ Environment variables:
       MT_WIFI_PATH     REST path   (default interface/wifi/registration-table)
 """
 import base64
+import bisect
+import gzip
 import json
 import csv
 import hashlib
@@ -82,6 +84,7 @@ import socket
 import sqlite3
 import struct
 import subprocess
+import sys
 import tempfile
 import tarfile
 import threading
@@ -89,9 +92,10 @@ import time
 import http.client
 import urllib.parse
 import urllib.request
+from array import array
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta
-from functools import wraps
+from functools import lru_cache, wraps
 from pathlib import Path
 
 from flask import (Flask, Response, after_this_request, jsonify, redirect, request, send_file,
@@ -2104,7 +2108,7 @@ def _full_files():
         dirs[:] = [d for d in dirs if d not in _FULL_SKIP_DIRS and Path(root, d) != BACKUP_DIR]
         for fn in files:
             f = Path(root, fn)
-            if fn.startswith(("usage.db", "netflow.db")) or fn.endswith((".part", ".pyc")) or f.resolve() == dbp:
+            if fn.startswith(("usage.db", "netflow.db", "ip2asn")) or fn.endswith((".part", ".pyc")) or f.resolve() == dbp:
                 continue
             out.append(f)
     return out
@@ -3796,26 +3800,9 @@ def fetch_internal_ip():
 
 
 def _ip_country(ip):
-    """Two-letter country code of a public IP from RDAP (rdap.org), cached in nf_owner for 30 days. "" if unknown."""
-    try:
-        if not ipaddress.ip_address(ip).is_global:
-            return ""
-    except ValueError:
-        return ""
-    now = int(time.time())
-    with nf_db() as con:
-        row = con.execute("SELECT country, ts FROM nf_owner WHERE ip = ?", (ip,)).fetchone()
-    if row and now - row[1] < 30 * 86400:
-        return (row[0] or "").upper()
-    req = urllib.request.Request(f"https://rdap.org/ip/{ip}", headers={"Accept": "application/rdap+json", "User-Agent": "traffic-checker"})
-    with urllib.request.urlopen(req, timeout=10) as r:
-        info = _rdap_parse(json.load(r))
-    with nf_db() as con:
-        con.execute("INSERT INTO nf_owner (ip, holder, network, handle, country, range, ts) VALUES (?, ?, ?, ?, ?, ?, ?) "
-                    "ON CONFLICT(ip) DO UPDATE SET holder = excluded.holder, network = excluded.network, handle = excluded.handle, "
-                    "country = excluded.country, range = excluded.range, ts = excluded.ts",
-                    (ip, info["holder"], info["network"], info["handle"], info["country"], info["range"], now))
-    return info["country"].upper()
+    """Two-letter country code of a public IP from the offline owner list (nothing is asked online). "" if unknown."""
+    off = asn_lookup(ip)
+    return off["country"].upper() if off else ""
 
 
 def _log_ip(key, ip, now):
@@ -3827,12 +3814,11 @@ def _log_ip(key, ip, now):
     changed = changed or len(log) > keep
     log = log[:keep]
     for e in log:                                   # fill in the country of any entry that lacks one (new or older)
-        if "cc" not in e:
-            try:
-                e["cc"] = _ip_country(e["ip"])
+        if not e.get("cc"):                          # from the offline owner list; tried again until it is loaded
+            cc = _ip_country(e["ip"])
+            if cc:
+                e["cc"] = cc
                 changed = True
-            except Exception as exc:
-                print(f"Country lookup failed ({e['ip']}):", exc)
     if changed:
         set_setting(key, json.dumps(log))
 
@@ -4600,7 +4586,8 @@ def nf_status():
         last_packet_age=(now - _nf["last"]) if _nf["last"] else None, error=_nf["err"],
         exporters=sorted(_nf["exporters"]), versions=sorted(_nf["versions"]), missing_templates=_nf["notpl"],
         today_bytes=nf_b, devices_today=nf_macs, coverage_pct=round(nf_b * 100 / snmp_b) if snmp_b else None,
-        names=names, rows=rows, dns=_nf["dns"])
+        names=names, rows=rows, dns=_nf["dns"],
+        owner_list={"ranges": _asn["rows"], "updated": _asn["updated"], "error": _asn["err"]})
 
 
 @app.route("/api/netflow/top")
@@ -4619,15 +4606,14 @@ def nf_top():
     with nf_db() as con:
         rows = con.execute(sql, (since, mac) if mac else (since,)).fetchall()
         names = dict(con.execute("SELECT ip, name FROM nf_names WHERE name != ''").fetchall())
-        owners = dict(con.execute("SELECT ip, holder FROM nf_owner WHERE holder != ''").fetchall())      # from earlier Owner lookups
     groups, tot_rx, tot_tx, named = {}, 0, 0, 0
     for ip, proto, port, rx, tx in rows:
         tot_rx, tot_tx = tot_rx + rx, tot_tx + tx
-        if ip in names or ip in _KNOWN_IPS or ip in owners:
+        if ip in names or ip in _KNOWN_IPS or asn_owner(ip):
             named += rx + tx
         host = names.get(ip) or _KNOWN_IPS.get(ip) or ip
-        # no DNS name: use the holder from an earlier Owner lookup, otherwise show the IP
-        site, svc = (site_label(host, ip) if host != ip else owners.get(ip) or ip), service_label(proto, port)
+        # no DNS name: use the owner from the offline owner list, otherwise show the IP
+        site, svc = (site_label(host, ip) if host != ip else asn_owner(ip) or ip), service_label(proto, port)
         g = groups.setdefault(svc if by == "service" else site, {"rx": 0, "tx": 0, "a": {}, "c": {}})
         g["rx"] += rx
         g["tx"] += tx
@@ -4640,7 +4626,7 @@ def nf_top():
     top3 = lambda d: [k for k, _ in sorted(d.items(), key=lambda kv: kv[1], reverse=True)[:3]]
     items = [{"label": k, "rx": g["rx"], "tx": g["tx"], "share": round(val(g) * 100 / grand, 1),
               "related": top3(g["a"]),
-              "ips": [{"ip": i, "name": names.get(i) or _KNOWN_IPS.get(i) or "", "owner": owners.get(i, "")} for i in top3(g["c"])]} for k, g in ranked[:10]]
+              "ips": [{"ip": i, "name": names.get(i) or _KNOWN_IPS.get(i) or "", "owner": asn_owner(i)} for i in top3(g["c"])]} for k, g in ranked[:10]]
     return jsonify(days=days, mac=mac, by=by, dir=direction, total_rx=tot_rx, total_tx=tot_tx, items=items,
                    more=max(0, len(ranked) - 10), named_pct=round(named * 100 / (tot_rx + tot_tx)) if tot_rx + tot_tx else None)
 
@@ -4661,13 +4647,12 @@ def nf_by_device():
     with nf_db() as con:
         rows = con.execute("SELECT mac, ip, proto, port, SUM(rx), SUM(tx) FROM nf_hourly WHERE h >= ? GROUP BY mac, ip, proto, port", (since,)).fetchall()
         names = dict(con.execute("SELECT ip, name FROM nf_names WHERE name != ''").fetchall())
-        owners = dict(con.execute("SELECT ip, holder FROM nf_owner WHERE holder != ''").fetchall())
     with db() as con:
         info = {m: (n, al, ip, cid) for m, n, al, ip, cid in con.execute("SELECT mac, name, alias, ip, id FROM clients")}
     devs, everyone = {}, {"rx": 0, "tx": 0, "g": {}}
     for mac, ip, proto, port, rx, tx in rows:
         host = names.get(ip) or _KNOWN_IPS.get(ip) or ip
-        site = site_label(host, ip) if host != ip else owners.get(ip) or ip
+        site = site_label(host, ip) if host != ip else asn_owner(ip) or ip
         key = service_label(proto, port) if by == "service" else site
         for d in (devs.setdefault(mac, {"rx": 0, "tx": 0, "g": {}}), everyone):      # per device, and all devices together
             d["rx"] += rx
@@ -4691,52 +4676,232 @@ def nf_by_device():
     return jsonify(days=days, by=by, dir=direction, limit=limit, devices=out, everyone=card(everyone) if devs else None)
 
 
-# ---- who owns an IP (only when asked: one lookup per click, sent to the public RDAP service rdap.org)
-_owner_calls = []
+# ---- offline IP owner list (iptoasn.com, public domain): names bare IPs with no online lookups.
+# The list (about 11 MB) is downloaded on the schedule chosen in Settings (manual / daily / weekly / monthly) while NetFlow is on. A separate low-priority process turns it into a
+# compact binary file (ip2asn.bin: sorted arrays), which the app loads in well under a second, so a slow board never
+# stalls the web pages while the text list is parsed (that takes over a minute on a small ARM board).
+ASN_URL = os.getenv("MT_ASN_URL", "https://iptoasn.com/data/ip2asn-combined.tsv.gz")
+ASN_PATH = Path(DB_PATH).with_name("ip2asn.tsv.gz")
+ASN_BIN = Path(DB_PATH).with_name("ip2asn.bin")
+ASN_SCHEDULES = {"manual": None, "daily": 86400, "weekly": 7 * 86400, "monthly": 30 * 86400}
 
 
-def _vcard_name(ent):
-    for item in (ent.get("vcardArray") or [None, []])[1]:
-        if item and item[0] == "fn" and item[3]:
-            return str(item[3])
-    return ""
+def asn_schedule():
+    """How often the list is downloaded: manual (only with the Settings button), daily, weekly (default) or monthly."""
+    v = get_setting("asn_schedule", "weekly") or "weekly"
+    return v if v in ASN_SCHEDULES else "weekly"
+_ASN_MAGIC = b"ASNB1\n"
+_asn = {"v4": None, "v6": None, "names": {}, "rows": 0, "updated": 0, "err": "", "tried": 0, "state": "idle", "got": 0, "total": 0}
+_asn_lock = threading.Lock()                 # one refresh at a time (weekly loop or the Settings button)
 
 
-def _rdap_parse(j):
-    def walk(es):
-        for e in es or []:
-            yield e
-            yield from walk(e.get("entities"))
-    holder = ""
-    for e in walk(j.get("entities")):
-        if "registrant" in (e.get("roles") or []) and _vcard_name(e):
-            holder = _vcard_name(e)
-            break
-    if not holder:
-        for r in j.get("remarks") or []:
-            if r.get("description"):
-                holder = str(r["description"][0])
-                break
-    if not holder:
-        for e in walk(j.get("entities")):
-            if _vcard_name(e) and not set(e.get("roles") or []) <= {"abuse", "technical", "noc"}:
-                holder = _vcard_name(e)
-                break
-    cidrs = [f"{c.get('v4prefix') or c.get('v6prefix')}/{c.get('length')}" for c in j.get("cidr0_cidrs") or []]
-    rng = ", ".join(cidrs) or (f"{j.get('startAddress')} - {j.get('endAddress')}" if j.get("startAddress") else "")
-    country = j.get("country") or ""
-    if not country:                       # ARIN often leaves it out: take it from the registrant's postal address
-        for e in walk(j.get("entities")):
-            for item in (e.get("vcardArray") or [None, []])[1]:
-                if item and item[0] == "adr" and "registrant" in (e.get("roles") or []):
-                    last = str((item[1] or {}).get("label", "")).strip().splitlines()[-1:] or [""]
-                    country = {"united states": "US", "canada": "CA"}.get(last[0].strip().lower(), "")
-            if country:
-                break
-    return {"holder": holder or j.get("name") or "", "network": j.get("name") or "", "handle": j.get("handle") or "",
-            "country": country, "range": rng}
+def _asn_build(src, dst):
+    """Text list (gz) -> binary file. Runs in its own process (python mikrotik_usage.py --build-asn SRC DST)."""
+    v4s, v4e, v4a, v4c = array("I"), array("I"), array("I"), bytearray()
+    v6s, v6e, v6a, v6c = array("Q"), array("Q"), array("I"), bytearray()
+    names = {}
+    pton, i4, i6 = socket.inet_pton, socket.AF_INET, socket.AF_INET6
+    with gzip.open(src, "rt", encoding="utf-8", errors="replace") as f:
+        for line in f:
+            p = line.rstrip("\n").split("\t")
+            if len(p) < 5 or p[2] == "0":                       # AS 0 = not routed
+                continue
+            try:
+                asn = int(p[2])
+                cc = p[3].encode("ascii", "replace")[:2] if len(p[3]) == 2 else b"  "
+                if ":" in p[0]:                                  # IPv6: keep the top 64 bits (owner ranges are never finer)
+                    v6s.append(int.from_bytes(pton(i6, p[0])[:8], "big")); v6e.append(int.from_bytes(pton(i6, p[1])[:8], "big"))
+                    v6a.append(asn); v6c += cc
+                else:
+                    v4s.append(int.from_bytes(pton(i4, p[0]), "big")); v4e.append(int.from_bytes(pton(i4, p[1]), "big"))
+                    v4a.append(asn); v4c += cc
+            except (OSError, ValueError, OverflowError):
+                continue
+            if asn not in names:
+                names[asn] = p[4]
+    if len(v4s) < 100000:
+        raise ValueError(f"only {len(v4s)} IPv4 ranges, the file looks incomplete")
+    tmp = Path(str(dst) + ".part")
+    with open(tmp, "wb") as f:
+        f.write(_ASN_MAGIC + struct.pack("<II", len(v4s), len(v6s)))
+        for a in (v4s, v4e, v4a):
+            a.tofile(f)
+        f.write(v4c)
+        for a in (v6s, v6e, v6a):
+            a.tofile(f)
+        f.write(v6c)
+        f.write(json.dumps(names, separators=(",", ":")).encode())
+    os.replace(tmp, dst)
 
 
+def _asn_read(path):
+    with open(path, "rb") as f:
+        if f.read(len(_ASN_MAGIC)) != _ASN_MAGIC:
+            raise ValueError("not an owner-list file")
+        n4, n6 = struct.unpack("<II", f.read(8))
+        def arr(code, n):
+            a = array(code)
+            a.fromfile(f, n)
+            return a
+        v4 = (arr("I", n4), arr("I", n4), arr("I", n4), f.read(2 * n4).decode("ascii", "replace"))
+        v6 = (arr("Q", n6), arr("Q", n6), arr("I", n6), f.read(2 * n6).decode("ascii", "replace"))
+        names = {int(k): v for k, v in json.loads(f.read().decode()).items()}
+    return {"v4": v4, "v6": v6, "names": names, "rows": n4 + n6}
+
+
+def _asn_run_build(src, dst):
+    """Build the binary file in a separate, low-priority process so the web app keeps answering."""
+    r = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--build-asn", str(src), str(dst)],
+                       capture_output=True, text=True, timeout=1800, preexec_fn=lambda: os.nice(15))
+    if r.returncode:
+        raise RuntimeError((r.stderr or r.stdout).strip().splitlines()[-1] if (r.stderr or r.stdout).strip() else f"exit {r.returncode}")
+
+
+def _asn_use(path):
+    _asn.update(_asn_read(path), updated=int(ASN_PATH.stat().st_mtime if ASN_PATH.exists() else path.stat().st_mtime), err="")
+    asn_lookup.cache_clear()
+    _cache.clear()
+
+
+def _asn_refresh(force=False):
+    """Load the list, building the binary file from the saved text list when needed, and download a new text list when
+    it is missing or older than a week (at most one download try per 6 h). force = download now (Settings button)."""
+    if not _asn_lock.acquire(blocking=False):
+        return
+    try:
+        _asn_refresh_locked(force)
+    finally:
+        _asn["state"] = "idle"
+        _asn_lock.release()
+
+
+def _asn_refresh_locked(force):
+    now = time.time()
+    have = ASN_PATH.exists()
+    if have and (not ASN_BIN.exists() or ASN_BIN.stat().st_mtime < ASN_PATH.stat().st_mtime):
+        _asn["state"] = "building"
+        try:
+            _asn_run_build(ASN_PATH, ASN_BIN)
+            _asn["v4"] = None
+        except Exception as exc:
+            _asn["err"] = f"could not read the saved list ({exc})"
+            have = False
+    if ASN_BIN.exists() and _asn["v4"] is None:
+        try:
+            _asn_use(ASN_BIN)
+        except Exception as exc:
+            _asn["err"] = f"could not read the saved list ({exc})"
+            have = False
+    age = ASN_SCHEDULES[asn_schedule()]
+    auto = age is not None and get_setting("nf_on", "0") == "1"        # downloads on a schedule only while NetFlow is on
+    stale = not have or (age is not None and now - ASN_PATH.stat().st_mtime > age)
+    if not force and (not auto or not stale or now - _asn["tried"] < 6 * 3600):
+        return
+    _asn["tried"] = now
+    _asn["state"] = "downloading"
+    tmp = ASN_PATH.with_name(ASN_PATH.name + ".part")
+    try:
+        req = urllib.request.Request(ASN_URL, headers={"User-Agent": "traffic-checker"})
+        with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+            _asn["got"], _asn["total"] = 0, int(r.headers.get("Content-Length") or 0)
+            while True:                                              # in pieces, so Settings can show how far it is
+                chunk = r.read(65536)
+                if not chunk:
+                    break
+                f.write(chunk)
+                _asn["got"] += len(chunk)
+        _asn["state"] = "building"
+        _asn_run_build(tmp, ASN_BIN)                                 # also checks the download before it replaces the old one
+        os.replace(tmp, ASN_PATH)
+        _asn_use(ASN_BIN)
+        print(f"IP owner list updated: {_asn['rows']} ranges")
+    except Exception as exc:
+        _asn["err"] = f"download failed ({exc})"
+        print("IP owner list:", _asn["err"])
+        tmp.unlink(missing_ok=True)
+
+
+@lru_cache(maxsize=65536)                     # the same remote IPs come back in every list: answer them from memory
+def asn_lookup(ip):
+    """{"asn", "name", "org", "country", "range"} for a public IP from the offline list, or None."""
+    try:
+        if ":" in ip:
+            tab, key = _asn["v6"], int.from_bytes(socket.inet_pton(socket.AF_INET6, ip)[:8], "big")
+        else:
+            tab, key = _asn["v4"], int.from_bytes(socket.inet_pton(socket.AF_INET, ip), "big")
+    except (OSError, ValueError, TypeError):
+        return None
+    if not tab:
+        return None
+    starts, ends, asns, ccs = tab
+    i = bisect.bisect_right(starts, key) - 1
+    if i < 0 or key > ends[i]:
+        return None                                    # private, reserved and unrouted addresses are not in the list
+    full = _asn["names"].get(asns[i], "")
+    short, _, org = full.partition(" - ")
+    if not org:                                         # "AKAMAI-ASN1 Akamai International B.V.": drop the leading handle
+        m = re.match(r"[A-Z0-9_.-]+ (.*[a-z].*)$", full)
+        org = m.group(1) if m else ""
+    cc = ccs[2 * i:2 * i + 2].strip()
+    if tab is _asn["v4"]:
+        rng = f"{ipaddress.IPv4Address(starts[i])} - {ipaddress.IPv4Address(ends[i])}"
+    else:
+        rng = f"{ipaddress.IPv6Address(starts[i] << 64)} - {ipaddress.IPv6Address((ends[i] << 64) | (2 ** 64 - 1))}"
+    return {"asn": asns[i], "name": short.strip(), "org": (org or short).strip(), "country": cc, "range": rng}
+
+
+def asn_owner(ip):
+    """Short owner name for labels ("Google LLC"), "" if the IP is not in the list."""
+    r = asn_lookup(ip)
+    return r["org"] if r else ""
+
+
+@app.route("/api/netflow/owner-list")
+@login_required
+def owner_list_status():
+    """The offline IP owner list, for Settings: where it comes from, where it is saved, how old it is."""
+    gz = ASN_PATH.stat() if ASN_PATH.exists() else None
+    return jsonify(url=ASN_URL, path=str(ASN_PATH), bin_path=str(ASN_BIN), ranges=_asn["rows"], updated=_asn["updated"],
+                   size=gz.st_size if gz else 0, schedule=asn_schedule(),
+                   next_update=(int(gz.st_mtime + ASN_SCHEDULES[asn_schedule()]) if gz else int(time.time()))
+                   if ASN_SCHEDULES[asn_schedule()] and get_setting("nf_on", "0") == "1" else None,
+                   last_try=int(_asn["tried"]) or None, error=_asn["err"], state=_asn["state"],
+                   got=_asn["got"], total=_asn["total"],
+                   active=get_setting("nf_on", "0") == "1" or bool(gz))
+
+
+@app.route("/api/netflow/owner-list/update", methods=["POST"])
+@login_required
+def owner_list_update():
+    """Download the list now (in the background); the Settings page polls the status above."""
+    if _asn["state"] != "idle":
+        return jsonify(ok=True, state=_asn["state"])
+    _asn["state"] = "downloading"
+    threading.Thread(target=_asn_refresh, kwargs={"force": True}, daemon=True).start()
+    return jsonify(ok=True, state="downloading")
+
+
+@app.route("/api/netflow/owner-list/schedule", methods=["POST"])
+@login_required
+def owner_list_schedule():
+    v = str((request.get_json(silent=True) or {}).get("schedule", ""))
+    if v not in ASN_SCHEDULES:
+        return jsonify(error="schedule must be manual, daily, weekly or monthly"), 400
+    set_setting("asn_schedule", v)
+    return jsonify(ok=True, schedule=v)
+
+
+def asn_loop():
+    time.sleep(5)
+    while True:
+        try:
+            _asn_refresh()                                   # loads the saved list; downloads only on the chosen schedule
+        except Exception as exc:
+            print("IP owner list error:", exc)
+        time.sleep(300)                               # cheap: only checks the file dates
+
+
+# ---- who owns an IP: answered only from the offline owner list on this server (nothing is asked online)
 @app.route("/api/netflow/owner")
 def nf_owner():
     ip = str(request.args.get("ip", "")).strip()
@@ -4746,29 +4911,18 @@ def nf_owner():
         ok = False
     if not ok:
         return jsonify(error="Only public IP addresses can be looked up"), 400
-    now = int(time.time())
-    with nf_db() as con:
-        row = con.execute("SELECT holder, network, handle, country, range, ts FROM nf_owner WHERE ip = ?", (ip,)).fetchone()
-    if row and now - row[5] < 30 * 86400:
-        return jsonify(ip=ip, holder=row[0], network=row[1], handle=row[2], country=row[3], range=row[4], cached=True)
-    _owner_calls[:] = [t for t in _owner_calls if now - t < 60]
-    if len(_owner_calls) >= 60:
-        return jsonify(error="Too many lookups, wait a minute"), 429
-    _owner_calls.append(now)
-    try:
-        req = urllib.request.Request(f"https://rdap.org/ip/{ip}", headers={"Accept": "application/rdap+json", "User-Agent": "traffic-checker"})
-        with urllib.request.urlopen(req, timeout=10) as r:
-            info = _rdap_parse(json.load(r))
-    except Exception as exc:
-        return jsonify(error=f"Lookup failed ({exc})"), 502
-    with nf_db() as con:
-        con.execute("INSERT INTO nf_owner (ip, holder, network, handle, country, range, ts) VALUES (?, ?, ?, ?, ?, ?, ?) "
-                    "ON CONFLICT(ip) DO UPDATE SET holder = excluded.holder, network = excluded.network, handle = excluded.handle, "
-                    "country = excluded.country, range = excluded.range, ts = excluded.ts",
-                    (ip, info["holder"], info["network"], info["handle"], info["country"], info["range"], now))
-    _cache.clear()                                                  # so the list shows the new name straight away
-    return jsonify(ip=ip, cached=False, **info)
+    if _asn["v4"] is None:
+        return jsonify(error="The offline owner list is not loaded yet (see Settings → NetFlow)"), 503
+    off = asn_lookup(ip)
+    if not off:
+        return jsonify(error="Not in the offline owner list"), 404
+    return jsonify(ip=ip, holder=off["org"], network=f"AS{off['asn']} {off['name']}", handle=f"AS{off['asn']}",
+                   country=off["country"], range=off["range"], source="offline")
 
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--build-asn"]:   # helper process: build the IP owner list file, then exit
+    _asn_build(sys.argv[2], sys.argv[3])
+    sys.exit(0)
 
 if __name__ == "__main__":
     init_db()
@@ -4788,6 +4942,7 @@ if __name__ == "__main__":
     threading.Thread(target=bot_listener, daemon=True).start()
     threading.Thread(target=netflow_listener, daemon=True).start()
     threading.Thread(target=nf_names_loop, daemon=True).start()
+    threading.Thread(target=asn_loop, daemon=True).start()
     if WIFI_ENABLED:
         threading.Thread(target=wifi_poller, daemon=True).start()
     print(f"Dashboard: http://<this-host>:{WEB_PORT}/")

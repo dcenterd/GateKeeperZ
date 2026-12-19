@@ -353,3 +353,23 @@ details.q-how table { margin-top:8px; }
 .tile .ifLog .ifDn { color:#d92d20; }
 .tile .ifLog .ifUp { color:var(--ok); }
 .tile .ifLog .ifDur { font-weight:600; color:var(--text); white-space:nowrap; }
+
+/* progress (round ring + text) under the "Look up owners" buttons */
+.own-prog[hidden] { display:none; }
+.own-prog { flex-basis:100%; display:flex; align-items:center; gap:10px; margin-top:6px; }
+
+/* small round progress ring (an SVG circle, so it looks the same in every browser).
+   Markup: <svg class="ring" viewBox="0 0 20 20"><circle class="bg" cx="10" cy="10" r="8.5"/><circle class="fg" cx="10" cy="10" r="8.5"/></svg>
+   Set the amount with setRing(el, percent); add .spin when the amount is unknown, .bad to turn it amber. */
+.ring { width:18px; height:18px; flex:0 0 auto; vertical-align:middle; display:inline-block; }
+.ring circle { fill:none; stroke-width:3; }
+.ring .bg { stroke:var(--border); }
+.ring .fg { stroke:var(--accent); stroke-linecap:round; stroke-dasharray:53.41; stroke-dashoffset:53.41;
+  transform:rotate(-90deg); transform-origin:10px 10px; transition:stroke-dashoffset .25s; }
+.ring.bad .fg { stroke:#f59e0b; }
+.ring.spin { animation:ring-spin .8s linear infinite; }
+.ring.spin .fg { stroke-dashoffset:38 !important; transition:none; }
+@keyframes ring-spin { to { transform:rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ring.spin { animation-duration:2.5s; } }
+.ring-wrap[hidden] { display:none; }
+.ring-wrap { display:inline-flex; }

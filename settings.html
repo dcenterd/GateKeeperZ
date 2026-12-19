@@ -143,6 +143,17 @@
       <div class="sub">On the router (Winbox terminal), then tick the box above:</div>
       <pre id="nfCmd" style="overflow-x:auto;margin:6px 0;padding:10px 12px;border-radius:9px;border:1px solid var(--border);background:var(--hover);font-size:.82rem"></pre>
       <div class="sub">If this server has a firewall, allow UDP on that port from the router. Names come from the router's DNS cache when MT_PASS is set (devices must use the router as their DNS server), otherwise from reverse DNS, which is less reliable. Devices using DNS-over-HTTPS or a different DNS server will show as IP addresses or CDN names.</div>
+
+      <h3 style="margin:18px 0 4px">Offline IP owner list</h3>
+      <div class="sub">Names IP addresses that have no site name (e.g. 142.250.74.46 → Google LLC) from a list kept on this server, so no IP is sent anywhere to be looked up. Lookups only use this list. Choose below whether it is downloaded on a schedule (while NetFlow is on) or only when you click Update now.</div>
+      <div class="table-wrap" style="margin:8px 0"><table><tbody id="olRows"></tbody></table></div>
+      <div class="controls">
+        <label class="inline">Download <select id="olSchedule">
+          <option value="manual">Manually only</option><option value="daily">Every day</option>
+          <option value="weekly">Every week</option><option value="monthly">Every month</option></select></label>
+        <button type="button" id="olUpdate">Update now</button>
+        <span class="ring-wrap" id="olRing" hidden><svg class="ring" viewBox="0 0 20 20" aria-hidden="true"><circle class="bg" cx="10" cy="10" r="8.5"/><circle class="fg" cx="10" cy="10" r="8.5"/></svg></span>
+        <span class="sub" id="olState"></span></div><div id="olMsg"></div>
     </section>
 
     <section class="card" data-card>
@@ -356,7 +367,54 @@ async function nfRefresh() {
     box.textContent = t + (s.enabled && s.names ? ` ${s.names} site names known. ${s.dns || ""}` : "");
   } catch (e) { box.textContent = "Could not read the NetFlow status."; }
 }
-$("nfRefresh").onclick = nfRefresh;
+$("nfRefresh").onclick = () => { nfRefresh(); olRefresh(); };
+
+/* ---------- offline IP owner list ---------- */
+const fmtWhen = ts => ts ? new Date(ts * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" }) : "-";
+let olTimer = null;
+const OL_SCHED = { manual: "manually only", daily: "every day", weekly: "every week", monthly: "every month" };
+const setRing = (svg, pct) => { svg.querySelector(".fg").style.strokeDashoffset = (53.41 * (1 - Math.max(0, Math.min(100, pct)) / 100)).toFixed(2); };
+// downloading with a known size: the ring beside the button fills up; size unknown, or preparing the list: it spins
+const olPct = o => o.state === "downloading" && o.total ? Math.min(100, Math.round(o.got * 100 / o.total)) : null;
+const olText = o => o.state !== "downloading" ? "Preparing the list…"
+  : o.total ? `Downloading… ${olPct(o)}% (${fmtBytes(o.got)} of ${fmtBytes(o.total)})` : `Downloading… ${o.got ? fmtBytes(o.got) : ""}`;
+async function olRefresh() {
+  try {
+    const r = await fetch("/api/netflow/owner-list");
+    if (r.status === 401) return;
+    const o = await r.json(), busy = o.state !== "idle";
+    const row = (k, v) => `<tr><td style="white-space:nowrap">${k}</td><td>${v}</td></tr>`;
+    $("olRows").innerHTML =
+      row("Status", busy ? `<b>${o.state === "downloading" ? "Downloading…" : "Preparing the list…"}</b>`
+        : o.error ? `<b style="color:#d92d20">${esc(o.error)}</b>` : o.ranges ? '<b style="color:var(--ok)">In use</b>'
+        : o.schedule === "manual" ? "Not downloaded yet: click Update now" : o.active ? "Not downloaded yet" : "Not downloaded yet (downloads on schedule once NetFlow is on, or click Update now)") +
+      row("Ranges", o.ranges ? o.ranges.toLocaleString() + " IPv4 and IPv6 ranges" : "-") +
+      row("Last updated", fmtWhen(o.updated)) +
+      row("Next update", o.schedule === "manual" ? "Only when you click Update now"
+        : o.next_update ? `${fmtWhen(o.next_update)} (${OL_SCHED[o.schedule]})` : `Paused while NetFlow is off (${OL_SCHED[o.schedule]})`) +
+      row("Downloaded from", `<code>${esc(o.url)}</code> (iptoasn.com, public domain)`) +
+      row("Saved as", `<code>${esc(o.path)}</code>${o.size ? " (" + fmtBytes(o.size) + ")" : ""}<br><code>${esc(o.bin_path)}</code> (fast copy the app loads)`);
+    $("olUpdate").disabled = busy;
+    if (document.activeElement !== $("olSchedule")) $("olSchedule").value = o.schedule;
+    const ring = $("olRing").querySelector(".ring"), pct = busy ? olPct(o) : null;    // updated in place, so the spin never restarts
+    $("olRing").hidden = !busy;
+    ring.classList.toggle("spin", busy && pct == null);
+    if (pct != null) setRing(ring, pct);
+    $("olState").textContent = busy ? olText(o) + " · takes about a minute on a small board; the pages keep working." : "";
+    clearTimeout(olTimer);
+    if (busy) olTimer = setTimeout(olRefresh, 1000);                // keep watching until it is done
+  } catch (e) { $("olRows").innerHTML = '<tr><td>Could not read the owner list status.</td></tr>'; }
+}
+$("olUpdate").onclick = async () => {
+  $("olUpdate").disabled = true;
+  try { await post("/api/netflow/owner-list/update", {}); $("olMsg").innerHTML = ""; olRefresh(); }
+  catch (e) { note($("olMsg"), false, e.message); }
+};
+$("olSchedule").onchange = async e => {
+  try { await post("/api/netflow/owner-list/schedule", { schedule: e.target.value }); note($("olMsg"), true, "Saved: download " + OL_SCHED[e.target.value] + "."); olRefresh(); }
+  catch (err) { note($("olMsg"), false, err.message); }
+};
+olRefresh();
 nfRefresh(); setInterval(nfRefresh, 10000);
 
 /* ---------- Telegram test / report now ---------- */

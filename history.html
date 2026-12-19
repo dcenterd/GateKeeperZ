@@ -46,7 +46,7 @@
 
   <section class="card">
     <h2>Wi-Fi devices: daily usage</h2>
-    <div class="sub">Coloured blocks are devices (download + upload). Click a device to show or hide it.</div>
+    <div class="sub">Coloured blocks are devices (download + upload), busiest at the bottom; the quietest are grouped as gray "Others". The number on top is the day's total. Hover a block or a device to pick it out; click a device to show or hide it.</div>
     <div class="chips" id="deviceChips"></div>
     <div class="chart-box"><canvas id="devChart"></canvas></div>
   </section>
@@ -144,19 +144,76 @@ const wanChart = new Chart($("wanChart"), {
   plugins: [wanTotals],
 });
 
-/* ---------- devices stacked bars ---------- */
+/* ---------- devices stacked bars ----------
+   The busiest devices get their own block (busiest at the bottom); the rest are merged into one gray "Others" block.
+   Amounts are written inside blocks big enough to hold them (sideways when the bars are narrow), the day total sits on top,
+   and hovering a block or a device chip fades every other device. The tooltip shows only the block under the mouse. */
+const DEV_TOP = 6, OTHERS_COLOR = "#9e9e9e";
+let DEV_HL = -1;                                                  // dataset being highlighted, -1 = none
+const devVisibleTotal = (chart, i) => chart.data.datasets.reduce((a, ds, di) => a + (chart.isDatasetVisible(di) ? ds.data[i] || 0 : 0), 0);
+const devLabels = {
+  id: "devLabels",
+  afterDatasetsDraw(chart) {
+    const sets = chart.data.datasets; if (!sets.length) return;
+    const ctx = chart.ctx; ctx.save();
+    ctx.lineJoin = "round"; ctx.lineWidth = 3; ctx.textBaseline = "middle"; ctx.textAlign = "center";
+    // amounts inside the blocks
+    ctx.font = "600 10px system-ui, sans-serif"; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.fillStyle = "#fff";
+    sets.forEach((ds, di) => {
+      if (!chart.isDatasetVisible(di)) return;
+      ctx.globalAlpha = DEV_HL < 0 || DEV_HL === di ? 1 : .3;
+      chart.getDatasetMeta(di).data.forEach((bar, i) => {
+        const v = ds.data[i]; if (!(v >= 0.0005)) return;
+        const { x, y, base, width } = bar.getProps(["x", "y", "base", "width"], true), h = Math.abs(base - y), text = fmtGB(v), tw = ctx.measureText(text).width;
+        if (width >= tw + 6 && h >= 14) { ctx.strokeText(text, x, (y + base) / 2); ctx.fillText(text, x, (y + base) / 2); }
+        else if (width >= 13 && h >= tw + 8) {                    // narrow bar, tall block: write it sideways
+          ctx.save(); ctx.translate(x, (y + base) / 2); ctx.rotate(-Math.PI / 2); ctx.strokeText(text, 0, 0); ctx.fillText(text, 0, 0); ctx.restore();
+        }
+      });
+    });
+    // day totals on top (sideways when the bars are narrow, like the WAN chart)
+    ctx.globalAlpha = 1; ctx.font = "600 10px system-ui, sans-serif"; ctx.fillStyle = css("--muted");
+    const meta = chart.getDatasetMeta(0), ys = chart.scales.y;
+    const vertical = meta.data.length > 1 && (meta.data[1].x - meta.data[0].x) < 44;
+    meta.data.forEach((bar, i) => {
+      const t = devVisibleTotal(chart, i); if (!(t >= 0.0005)) return;
+      const yTop = ys.getPixelForValue(t) - 5, txt = fmtGB(t);
+      if (vertical) { ctx.save(); ctx.translate(bar.x, yTop); ctx.rotate(-Math.PI / 2); ctx.textAlign = "left"; ctx.fillText(txt, 0, 0); ctx.restore(); }
+      else { ctx.textBaseline = "bottom"; ctx.fillText(txt, bar.x, yTop + 2); ctx.textBaseline = "middle"; }
+    });
+    ctx.restore();
+  }
+};
+function devHighlight(di) {
+  if (di === DEV_HL) return;
+  DEV_HL = di;
+  devChart.data.datasets.forEach((ds, k) => { ds.backgroundColor = di < 0 || k === di ? ds.baseColor : ds.baseColor + "40"; });
+  devChart.update("none");
+}
 const devChart = new Chart($("devChart"), {
   type: "bar", data: { labels: [], datasets: [] },
   options: {
-    maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
+    maintainAspectRatio: false, layout: { padding: { top: 56 } }, interaction: { mode: "index", intersect: false },
+    onHover: (e, _, chart) => {
+      const hit = chart.getElementsAtEventForMode(e, "point", { intersect: true }, false);
+      devHighlight(hit.length ? hit[0].datasetIndex : -1);
+    },
     plugins: { hoverLine: false, legend: { display: false },
-      tooltip: { itemSort: (a, b) => b.parsed.y - a.parsed.y,
-                 filter: i => i.parsed.y > 0,
-                 callbacks: { label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
-                              footer: it => "Total: " + fmtGB(it.reduce((a, c) => a + c.parsed.y, 0)) } } },
+      // only the block under the mouse, so the tooltip stays small and the bars stay visible
+      tooltip: { mode: "point", intersect: true, filter: c => c.parsed.y >= 0.0005,
+        callbacks: { title: it => it.length ? `${it[0].label} · day total ${fmtGB(devVisibleTotal(devChart, it[0].dataIndex))}` : "",
+                     label: c => `${c.dataset.label}: ${fmtGB(c.parsed.y)}`,
+                     afterLabel: c => {
+                       if (!c.dataset.members) return "";
+                       const rows = c.dataset.members.map(d => [d.name, d.daily_gb[c.dataIndex] || 0]).filter(([, v]) => v >= 0.0005).sort((a, b) => b[1] - a[1]);
+                       const top = rows.slice(0, 5).map(([n, v]) => `   · ${n}: ${fmtGB(v)}`);
+                       return rows.length > 5 ? top.concat(`   · +${rows.length - 5} more`) : top;
+                     } } } },
     scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, title: { display: true, text: "GB" } } },
   },
+  plugins: [devLabels],
 });
+$("devChart").addEventListener("mouseleave", () => devHighlight(-1));
 
 /* ---------- rendering ---------- */
 const devList = () => Object.entries(DEV.devices).map(([mac, d]) => ({ mac, ...d }));
@@ -193,14 +250,23 @@ function renderChips() {
     c.innerHTML = `<span class="dot"></span>${esc(d.name)}`;
     c.title = d.mac;
     c.onclick = () => { hidden.has(d.mac) ? hidden.delete(d.mac) : hidden.add(d.mac); renderChips(); renderDevChart(); };
+    // hovering a chip picks out that device on the chart (or the "Others" block it is part of)
+    c.onmouseenter = () => devHighlight(devChart.data.datasets.findIndex(ds => ds.mac === d.mac || (ds.members || []).some(m => m.mac === d.mac)));
+    c.onmouseleave = () => devHighlight(-1);
     box.appendChild(c);
   });
 }
 
 function renderDevChart() {
   devChart.data.labels = DEV.days.map(d => dayLabel(d));
-  devChart.data.datasets = devList().filter(d => !hidden.has(d.mac)).sort((a, b) => b.total_gb - a.total_gb).map(d => ({
-    label: d.name, data: d.daily_gb, backgroundColor: PALETTE[d.color_index % PALETTE.length] }));
+  const devs = devList().filter(d => !hidden.has(d.mac)).sort((a, b) => b.total_gb - a.total_gb);
+  const keep = devs.length > DEV_TOP + 1 ? devs.slice(0, DEV_TOP) : devs, rest = devs.slice(keep.length);
+  const sets = keep.map(d => { const c = PALETTE[d.color_index % PALETTE.length];
+    return { label: d.name, mac: d.mac, data: d.daily_gb, baseColor: c, backgroundColor: c }; });
+  if (rest.length) sets.push({ label: `Others (${rest.length} devices)`, members: rest, baseColor: OTHERS_COLOR, backgroundColor: OTHERS_COLOR,
+    data: DEV.days.map((_, i) => rest.reduce((a, d) => a + (d.daily_gb[i] || 0), 0)) });
+  DEV_HL = -1;
+  devChart.data.datasets = sets;
   devChart.update();
 }
 
