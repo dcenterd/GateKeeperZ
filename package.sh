@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(date +%Y.%m.%d)}"
 NAME="gatekeeperz-$VERSION"
-FILES="mikrotik_usage.py check_today.py requirements.txt install.sh uninstall.sh INSTALL.md README.md DOCKER.md Dockerfile constraints.txt docker-compose.yml docker-compose.bridge.yml .dockerignore .env.example"
+FILES="mikrotik_usage.py check_today.py requirements.txt install.sh uninstall.sh INSTALL.md README.md DOCKER.md Dockerfile constraints.txt docker-compose.yml docker-compose.bridge.yml gatekeeperz.container deploy.sh .dockerignore .env.example"
 
 python3 -m compileall -q mikrotik_usage.py gatekeeperz
 find . -name __pycache__ -type d -prune -exec rm -rf {} +

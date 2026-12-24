@@ -21,13 +21,17 @@ It is a single Python (Flask) service. SNMP is built in, so no net-snmp tools ar
 
 The screenshots use demo data: the devices, addresses and traffic are made up.
 
-**WAN usage**: router health, billing cycle, tunnels, latency and live speed
+**WAN usage**: billing cycle, live speed, who is using the bandwidth, tunnels and internet quality
 
 ![WAN usage dashboard](docs/screenshots/wan-dashboard.png)
 
 **Wi-Fi devices**: who is connected, live speed per device and daily totals
 
 ![Wi-Fi devices page](docs/screenshots/wifi-devices.png)
+
+**Apps**: which apps use the most data, for everyone and for each device
+
+![Apps card](docs/screenshots/apps.png)
 
 **History**: monthly WAN and per-device usage
 
@@ -38,13 +42,13 @@ The screenshots use demo data: the devices, addresses and traffic are made up.
 Download the latest release archive from the [Releases](https://github.com/dcenterd/GateKeeperZ/releases) page, then run the installer:
 
 ```sh
-curl -LO https://github.com/dcenterd/GateKeeperZ/releases/download/v2026.12.11/gatekeeperz-2026.12.11.tar.gz
+curl -LO https://github.com/dcenterd/GateKeeperZ/releases/download/v2026.12.24/gatekeeperz-2026.12.24.tar.gz
 tar xzf gatekeeperz-*.tar.gz
 cd gatekeeperz-*
 sudo ./install.sh
 ```
 
-The wizard installs the dependencies and asks for your router details. It then creates an empty database and starts the `mikrotik-usage` service. When it finishes, open `http://<machine-ip>:8080/`.
+The wizard installs the dependencies and asks for your router details. It then creates an empty database and starts the `mikrotik-usage` service. When it finishes, open `https://<machine-ip>:8080/` (the browser warns once about the self-signed certificate).
 
 It runs on Debian/Ubuntu/Raspberry Pi OS, Fedora/RHEL, openSUSE, Arch and Alpine, with systemd, OpenRC or SysV init.
 
