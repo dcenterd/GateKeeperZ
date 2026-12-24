@@ -23,19 +23,11 @@ The screenshots use demo data: the devices, addresses and traffic are made up.
 
 **WAN usage**: billing cycle, live speed, who is using the bandwidth, tunnels and internet quality
 
-![WAN usage dashboard](docs/screenshots/wan-dashboard.png)
-
-**Wi-Fi devices**: who is connected, live speed per device and daily totals
-
-![Wi-Fi devices page](docs/screenshots/wifi-devices.png)
+![WAN usage page](docs/screenshots/wan-usage-2026-12.png)
 
 **Apps**: which apps use the most data, for everyone and for each device
 
-![Apps card](docs/screenshots/apps.png)
-
-**History**: monthly WAN and per-device usage
-
-![History page](docs/screenshots/history.png)
+![Apps on the Wi-Fi devices page](docs/screenshots/apps-2026-12.png)
 
 ## Install
 
