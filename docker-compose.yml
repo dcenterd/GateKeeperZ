@@ -1,0 +1,22 @@
+# Default setup: shares the host's network, so the router sees the host's address (SNMP access list, NetFlow target)
+# and the app sees each visitor's real address (IP access list, login lockout). Linux only.
+services:
+  gatekeeperz:
+    build: .
+    image: gatekeeperz:latest
+    container_name: gatekeeperz
+    network_mode: host
+    env_file: .env
+    volumes:
+      - gatekeeperz-data:/data
+    cap_drop: [ALL]
+    cap_add: [NET_RAW]          # ping
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "3"}
+
+volumes:
+  gatekeeperz-data:
+    name: gatekeeperz-data

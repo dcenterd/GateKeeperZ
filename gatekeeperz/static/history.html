@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Usage History · GATEKEEPERZ</title>
+<title>Usage History · GateKeeperZ</title>
 <link rel="stylesheet" href="/style.css">
 <script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/chart-hover.js"></script>
 <script src="/tz.js"></script>
 </head>
-<body>
+<body class="shell">
 <header class="topbar">
-  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <div class="brand"><span class="logo"></span><span class="name">GateKeeperZ</span></div>
   <nav>
     <a href="/">WAN usage</a>
     <a href="/devices">Wi-Fi devices</a>
     <a href="/history" class="active">History</a>
     <a href="/database">Database</a>
+    <a href="/map">System map</a>
     <a href="/settings">Settings</a>
   </nav>
   <span class="sub" id="info"></span>
@@ -25,6 +26,7 @@
 </header>
 
 <main>
+  <header class="page-head"><div><h1>History</h1><p>Daily totals for any stored month, for the connection and for each device.</p></div></header>
   <section class="card">
     <div class="controls" style="margin-top:0">
       <h2 style="margin:0">Month</h2>
@@ -46,9 +48,17 @@
 
   <section class="card">
     <h2>Wi-Fi devices: daily usage</h2>
-    <div class="sub">Coloured blocks are devices (download + upload), busiest at the bottom; the quietest are grouped as gray "Others". The number on top is the day's total. Hover a block or a device to pick it out; click a device to show or hide it.</div>
+    <div class="sub" id="duHelp"></div>
+    <div class="controls">
+      <div class="tabs" id="duTabs"><button type="button" data-v="rows">By device</button><button type="button" data-v="heat">Heatmap</button><button type="button" data-v="stack">Stacked</button></div>
+      <label class="inline" id="duOwnBox"><input type="checkbox" id="duOwn"> Scale each device to its own busiest day</label>
+    </div>
+    <div class="controls" id="portBox" hidden><span class="sub">Also count:</span><span class="controls" id="portList"></span></div>
+    <div class="sub" id="portNote" hidden></div>
     <div class="chips" id="deviceChips"></div>
-    <div class="chart-box"><canvas id="devChart"></canvas></div>
+    <div class="du" id="duGrid"></div>
+    <div class="chart-box" id="devBox" hidden><canvas id="devChart"></canvas></div>
+    <div class="sub" id="vpnNote" style="margin-top:12px" hidden></div>
   </section>
 
   <section class="card">
@@ -94,9 +104,9 @@
 </main>
 
 <script>
-const PALETTE = ["#4363d8","#e6194b","#3cb44b","#f58231","#911eb4","#00a6a6","#c9a227","#f032e6","#808000","#795548"];
+const PALETTE = Array.from({ length: 10 }, (_, i) => getComputedStyle(document.documentElement).getPropertyValue("--s" + (i + 1)).trim());
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-Chart.defaults.color = css("--text");
+Chart.defaults.color = css("--muted");
 Chart.defaults.borderColor = css("--border");
 Chart.defaults.font.family = getComputedStyle(document.body).fontFamily;
 const $ = id => document.getElementById(id);
@@ -215,6 +225,109 @@ const devChart = new Chart($("devChart"), {
 });
 $("devChart").addEventListener("mouseleave", () => devHighlight(-1));
 
+/* ---------- wired ports: ticked ones are counted like a device (remembered in this browser) ---------- */
+let countPorts = [];
+try { countPorts = JSON.parse(localStorage.getItem("mtPorts")) || []; } catch (e) {}
+let countVpn = true;
+try { countVpn = localStorage.getItem("mtVpn") !== "0"; } catch (e) {}
+const portQuery = () => countPorts.map(p => "&port=" + encodeURIComponent(p)).join("") + (countVpn ? "&vpn=1" : "");
+function renderPorts() {
+  const v = WAN.vpn;
+  $("vpnNote").hidden = !v;
+  if (v) $("vpnNote").innerHTML = `<b>VPN overhead: about ${v.gb >= 1 ? v.gb.toFixed(1) + " GB" : fmtGB(v.gb)}</b>${v.estimated ? " (partly estimated)" : ""}. The VPN adds a small label to every packet. Total WAN includes it, the devices don't.`;
+  const ports = DEV.ports || [], on = ports.filter(p => countPorts.includes(p.name));
+  $("portBox").hidden = !ports.length && !v;
+  $("portList").innerHTML = ports.map(p => `<label class="inline" title="${esc(p.comment)}"><input type="checkbox" data-port="${esc(p.name)}"${on.includes(p) ? " checked" : ""}> ${esc(p.name)}</label>`).join("")
+    + (v ? `<label class="inline"><input type="checkbox" id="vpnOn"${countVpn ? " checked" : ""}> VPN overhead</label>` : "");
+  $("portNote").hidden = !on.length;
+  const since = p => p.since ? "counted since " + new Date(p.since * 1000).toLocaleDateString([], { day: "numeric", month: "short", year: "numeric", timeZone: TZ }) : "no traffic counted yet";
+  $("portNote").textContent = on.map(p => `${p.name}: ${since(p)}`).join(" · ") + ". If a Wi-Fi access point is plugged into the port, its devices are counted twice.";
+}
+$("portList").onchange = e => {
+  if (e.target.id === "vpnOn") {
+    countVpn = e.target.checked; hidden.delete("vpn");
+    try { localStorage.setItem("mtVpn", countVpn ? "1" : "0"); } catch (err) {}
+    return load();
+  }
+  const p = e.target.dataset.port;
+  countPorts = countPorts.filter(x => x !== p).concat(e.target.checked ? [p] : []);
+  hidden.delete("port:" + p);
+  try { localStorage.setItem("mtPorts", JSON.stringify(countPorts)); } catch (err) {}
+  load();
+};
+
+/* ---------- devices day by day: one row per device ----------
+   "By device" draws daily bars, "Heatmap" colours the days; both are plain HTML so names stay sharp and rows never merge into "Others". */
+const DU = { view: "rows", own: false };
+try { DU.view = localStorage.getItem("mtDevView") || "rows"; DU.own = localStorage.getItem("mtDevOwn") === "1"; } catch (e) {}
+if (!["rows", "heat", "stack"].includes(DU.view)) DU.view = "rows";
+const DU_HELP = {
+  rows: "One row per device, one bar per day (download + upload). The number marks each device's busiest day. Hover a day for the details.",
+  heat: "The stronger the colour, the more the device used that day (download + upload). Hover a square for the details.",
+  stack: "Coloured blocks are devices (download + upload), busiest at the bottom; the quietest are grouped as gray \"Others\". The number on top is the day's total.",
+};
+const duTip = document.createElement("div");
+duTip.className = "du-tip"; duTip.hidden = true; document.body.append(duTip);
+let duRows = [];
+function duPick(mac) {                                            // chip hovered: its row stands out; false on the stacked view
+  document.querySelectorAll("#duGrid .du-row[data-mac]").forEach(e => e.classList.toggle("dim", !!mac && e.dataset.mac !== mac));
+  return DU.view !== "stack";
+}
+function renderUsage() {
+  const heat = DU.view === "heat", stack = DU.view === "stack", grid = $("duGrid");
+  document.querySelectorAll("#duTabs button").forEach(b => { b.classList.toggle("on", b.dataset.v === DU.view); b.setAttribute("aria-pressed", String(b.dataset.v === DU.view)); });
+  $("duHelp").textContent = DU_HELP[DU.view];
+  $("duOwn").checked = DU.own; $("duOwnBox").hidden = stack;
+  grid.hidden = stack; $("devBox").hidden = !stack; duTip.hidden = true;
+  if (stack) return;
+  const devs = devList().filter(d => !hidden.has(d.mac)).sort((a, b) => b.total_gb - a.total_gb);
+  if (!devs.length) { grid.innerHTML = '<div class="sub">No device data to show for this month.</div>'; duRows = []; return; }
+  const all = DEV.days.map((_, i) => devs.reduce((a, d) => a + (d.daily_gb[i] || 0), 0)), grand = all.reduce((a, v) => a + v, 0) || 1;
+  const top = Math.max(...devs.map(d => Math.max(...d.daily_gb)));
+  duRows = [{ name: devs.length > 1 ? ["Wi-Fi", devs.some(d => d.port) && "wired", devs.some(d => d.vpn) && "VPN"].filter(Boolean).join(" + ").replace(/^Wi-Fi$/, "All Wi-Fi devices") : "", data: all, total: grand, own: true, color: "var(--muted)" },
+            ...devs.map(d => ({ mac: d.mac, name: d.name, data: d.daily_gb, total: d.total_gb, color: PALETTE[d.color_index % PALETTE.length] }))];
+  if (devs.length < 2) duRows.shift();
+  const n = DEV.days.length;
+  grid.style.setProperty("--n", n);
+  grid.innerHTML = duRows.map((r, k) => {
+    const peak = Math.max(...r.data), max = (r.own || DU.own ? peak : top) || 1, at = r.data.indexOf(peak);
+    const cells = r.data.map((v, i) => {
+      const f = v / max;
+      if (heat) return `<i class="du-cell${f > .55 ? " strong" : ""}" data-i="${i}" style="--f:${v >= .0005 ? Math.round(8 + f * 92) : 0}%"><span>${v >= .95 ? v.toFixed(0) : ""}</span></i>`;
+      const side = i < 3 ? "l" : i > n - 4 ? "r" : "";
+      return `<i class="du-cell" data-i="${i}">${v >= .0005 ? `<u style="height:${Math.max(3, f * 100).toFixed(1)}%">${i === at ? `<em class="${side}">${fmtGB(v)}</em>` : ""}</u>` : ""}</i>`;
+    }).join("");
+    return `<div class="du-row${r.mac ? "" : " all"}" data-k="${k}"${r.mac ? ` data-mac="${esc(r.mac)}"` : ""} style="--c:${r.color}">
+      <span class="dev"><span class="dot"></span><span class="nm" title="${esc(r.name)}">${esc(r.name)}</span></span>
+      <div class="du-days ${heat ? "du-heat" : "du-bars"}">${cells}</div>
+      <span class="du-total"><b>${fmtGB(r.total)}</b><span class="sub">${r.mac ? (r.total / grand * 100 >= 1 || !r.total ? Math.round(r.total / grand * 100) : "<1") + "%" : ""}</span></span></div>`;
+  }).join("") + `<div class="du-row axis"><span></span><div class="du-days">${DEV.days.map(d => { const [num, wd] = dayLabel(d);
+    return `<i title="${wd}">${num}<small>${esc(wd.slice(0, 2))}</small></i>`; }).join("")}</div><span></span></div>`
+    + (heat ? `<div class="du-key sub"><span>less</span><i></i><span>more</span><span>${DU.own ? "each device against its own busiest day" : `strongest = ${fmtGB(top)} in a day`}</span></div>` : "");
+}
+$("duTabs").onclick = e => {
+  const v = e.target.dataset.v; if (!v) return;
+  DU.view = v; try { localStorage.setItem("mtDevView", v); } catch (err) {}
+  renderDevChart();
+};
+$("duOwn").onchange = e => { DU.own = e.target.checked; try { localStorage.setItem("mtDevOwn", DU.own ? "1" : "0"); } catch (err) {} renderUsage(); };
+$("duGrid").addEventListener("pointerover", e => {
+  const cell = e.target.closest(".du-cell"), row = cell && duRows[cell.closest(".du-row").dataset.k];
+  document.querySelectorAll("#duGrid .day-on").forEach(c => c.classList.remove("day-on"));
+  if (!row) { duTip.hidden = true; return; }
+  const i = +cell.dataset.i, v = row.data[i] || 0, day = duRows.reduce((a, r) => a + (r.mac ? r.data[i] || 0 : 0), 0);
+  document.querySelectorAll(`#duGrid .du-days > :nth-child(${i + 1})`).forEach(c => c.classList.add("day-on"));      // the same day in every row
+  duTip.innerHTML = `<div class="sub">${esc(new Date(DEV.days[i] + "T12:00:00").toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" }))}</div>
+    <div class="dev" style="--c:${row.color}"><span class="dot"></span>${esc(row.name)}</div><b>${fmtGB(v)}</b>${row.mac && day ? `<div class="sub">${(v / day * 100).toFixed(0)}% of that day's ${fmtGB(day)}</div>` : ""}`;
+  duTip.hidden = false;
+  const b = cell.getBoundingClientRect(), t = duTip.getBoundingClientRect();
+  duTip.style.left = Math.min(Math.max(8, b.left + b.width / 2 - t.width / 2), document.documentElement.clientWidth - t.width - 8) + "px";
+  duTip.style.top = (b.top - t.height - 8 < 8 ? b.bottom + 8 : b.top - t.height - 8) + "px";
+});
+const duOff = () => { duTip.hidden = true; document.querySelectorAll("#duGrid .day-on").forEach(c => c.classList.remove("day-on")); };
+$("duGrid").addEventListener("pointerleave", duOff);
+addEventListener("scroll", duOff, { passive: true });
+
 /* ---------- rendering ---------- */
 const devList = () => Object.entries(DEV.devices).map(([mac, d]) => ({ mac, ...d }));
 const ipNum = ip => String(ip || "").split(".").reduce((a, o) => a * 256 + (+o || 0), 0);
@@ -251,13 +364,14 @@ function renderChips() {
     c.title = d.mac;
     c.onclick = () => { hidden.has(d.mac) ? hidden.delete(d.mac) : hidden.add(d.mac); renderChips(); renderDevChart(); };
     // hovering a chip picks out that device on the chart (or the "Others" block it is part of)
-    c.onmouseenter = () => devHighlight(devChart.data.datasets.findIndex(ds => ds.mac === d.mac || (ds.members || []).some(m => m.mac === d.mac)));
-    c.onmouseleave = () => devHighlight(-1);
+    c.onmouseenter = () => duPick(d.mac) || devHighlight(devChart.data.datasets.findIndex(ds => ds.mac === d.mac || (ds.members || []).some(m => m.mac === d.mac)));
+    c.onmouseleave = () => duPick(null) || devHighlight(-1);
     box.appendChild(c);
   });
 }
 
 function renderDevChart() {
+  renderUsage();
   devChart.data.labels = DEV.days.map(d => dayLabel(d));
   const devs = devList().filter(d => !hidden.has(d.mac)).sort((a, b) => b.total_gb - a.total_gb);
   const keep = devs.length > DEV_TOP + 1 ? devs.slice(0, DEV_TOP) : devs, rest = devs.slice(keep.length);
@@ -286,7 +400,7 @@ function renderTable() {
   $("devRows").innerHTML = rows.length ? rows.map(d => {
     const c = PALETTE[d.color_index % PALETTE.length], pct = d.total_gb / grand * 100;
     return `<tr style="--c:${c}">
-      <td><span class="dev"><span class="dot"></span>${esc(d.name)}</span><div class="mac">${esc(d.mac)}</div></td>
+      <td><span class="dev"><span class="dot"></span>${esc(d.name)}</span><div class="mac">${d.port ? "wired port" : d.vpn ? "added by the tunnel" : esc(d.mac)}</div></td>
       <td>${esc(d.ip)}</td>
       <td class="num">${fmtGB(d.rx_gb)}</td><td class="num">${fmtGB(d.tx_gb)}</td>
       <td class="num"><b>${fmtGB(d.total_gb)}</b></td>
@@ -304,9 +418,9 @@ $("devHead").onclick = e => {
 
 async function load() {
   const m = $("month").value;
-  try { [WAN, DEV] = await Promise.all([getJSON("/api/month?month=" + m), getJSON("/api/devices/month?month=" + m)]); }
+  try { [WAN, DEV] = await Promise.all([getJSON("/api/month?month=" + m), getJSON("/api/devices/month?month=" + m + portQuery())]); }
   catch (e) { console.error(e); return; }
-  renderTiles(); renderWan(); renderChips(); renderDevChart(); renderTable();
+  renderTiles(); renderWan(); renderPorts(); renderChips(); renderDevChart(); renderTable();
   if (window.afterLoad) afterLoad();
   const i = $("month").selectedIndex;
   $("prev").disabled = i >= $("month").options.length - 1;   // list is newest first
@@ -333,10 +447,10 @@ const prevMonth = m => { const [y, mo] = m.split("-").map(Number); const d = new
 const delta = (a, b) => b ? `<span class="delta ${a >= b ? "up" : "down"}">${a >= b ? "▲" : "▼"} ${Math.abs((a - b) * 100 / b).toFixed(0)}%</span>` : '<span class="sub">new</span>';
 window.afterLoad = async () => {
   const m = $("month").value, pm = prevMonth(m);
-  for (const [id, f] of [["exWan", "wan-daily"], ["exDev", "devices-daily"], ["exHour", "hourly"]]) $(id).href = `/export/${f}.csv?month=${m}`;
+  for (const [id, f] of [["exWan", "wan-daily"], ["exDev", "devices-daily"], ["exHour", "hourly"]]) $(id).href = `/export/${f}.csv?month=${m}${f === "devices-daily" ? portQuery() : ""}`;
   $("cmpThis").textContent = monthName(m); $("cmpPrev").textContent = monthName(pm);
   try {
-    const [pw, pd] = await Promise.all([getJSON("/api/month?month=" + pm), getJSON("/api/devices/month?month=" + pm)]);
+    const [pw, pd] = await Promise.all([getJSON("/api/month?month=" + pm), getJSON("/api/devices/month?month=" + pm + portQuery())]);
     if ($("month").value !== m) return;                       // user already picked another month
     const partial = m === window.todayIso().slice(0, 7);
     $("cmpNote").textContent = partial ? "— this month is still in progress, so it will look lower" : "";

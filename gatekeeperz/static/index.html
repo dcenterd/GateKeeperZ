@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>WAN Usage · GATEKEEPERZ</title>
+<title>WAN Usage · GateKeeperZ</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/chart-hover.js"></script>
 <link rel="stylesheet" href="/style.css">
 <script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <script src="/tz.js"></script>
 </head>
-<body>
+<body class="shell">
 <header class="topbar">
-  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <div class="brand"><span class="logo"></span><span class="name">GateKeeperZ</span></div>
   <nav>
     <a href="/" class="active">WAN usage</a>
     <a href="/devices">Wi-Fi devices</a>
     <a href="/history">History</a>
     <a href="/database">Database</a>
+    <a href="/map">System map</a>
     <a href="/settings">Settings</a>
   </nav>
   <span class="sub" id="info"></span>
@@ -25,15 +26,42 @@
 </header>
 
 <main>
+  <header class="page-head"><div><h1>WAN usage</h1><p>Internet traffic, connection quality and router status.</p></div></header>
   <section class="tile snmpTile" id="snmpTile" data-tid="snmp-connection">
     <div class="snmpMain"><span class="sub">SNMP connection</span><b id="snmpState"><i class="snmpDot"></i>Checking…</b></div>
     <div class="snmpInfo"><div id="snmpDetail" class="snmpLine"></div><div id="snmpPoll" class="snmpLine"></div></div>
     <button id="snmpTest" type="button">Test now</button>
   </section>
-  <section class="tiles" id="healthTiles"></section>
   <section class="tiles" id="usageTiles"></section>
-  <section class="tiles" id="wanIpTiles"></section>
-  <section class="tiles" id="diskTiles"></section>
+  <section data-toc="NAT address history" class="tiles" id="wanIpTiles"></section>
+  <div class="split wide-left">
+  <section data-toc="Live speed" class="card fill">
+    <h2>Live speed (Mbps) <span class="sub" id="liveStamp"></span></h2>
+    <div class="controls">
+      <label class="inline">Window
+        <select id="liveWindow">
+          <option value="5">5 min</option>
+          <option value="30" selected>30 min</option>
+          <option value="180">3 hours</option>
+          <option value="1440">24 hours</option>
+        </select>
+      </label>
+      <label class="inline"><input type="checkbox" id="liveNums"> Show numbers along the lines</label>
+      <label class="inline" title="Marks interface down / up, router unreachable, router restarts and WAN address changes on the Live, Router health and Latency charts"><input type="checkbox" id="evShow" checked> Show events on the charts</label>
+    </div>
+    <div class="chart-box"><canvas id="liveChart"></canvas></div>
+  </section>
+  <section data-toc="Bandwidth right now" class="card bw-card">
+    <h2>Who is using bandwidth right now <span class="sub" id="nowStamp"></span></h2>
+    <div class="controls">
+      <div class="tabs" id="nowTabs">
+        <button data-w="now" class="on">Now</button><button data-w="1m">1 min</button><button data-w="5m">5 min</button><button data-w="15m">15 min</button><button data-w="30m">30 min</button><button data-w="1h">1 hour</button>
+      </div>
+      <span class="sub" id="nowTotals"></span>
+    </div>
+    <div class="bw" id="nowRows"></div>
+  </section>
+  </div>
   <section class="card" id="ifCard" hidden>
     <h2>Interfaces &amp; tunnels <span class="sub" id="ifStamp"></span></h2>
     <div id="ifGrid" class="tiles"></div>
@@ -50,51 +78,20 @@
     <style>.if-panel { border-top: 1px solid var(--border); padding: 8px 0 2px; } .if-panel:first-child { border-top: 0; }
       .if-head { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; font-size: .9rem; }</style>
   </section>
-  <section class="tiles" id="latTiles"></section>
-  <section class="card">
-    <h2>Live speed (Mbps) <span class="sub" id="liveStamp"></span></h2>
-    <div class="controls">
-      <label class="inline">Window
-        <select id="liveWindow">
-          <option value="5">5 min</option>
-          <option value="30" selected>30 min</option>
-          <option value="180">3 hours</option>
-          <option value="1440">24 hours</option>
-        </select>
-      </label>
-      <label class="inline"><input type="checkbox" id="liveNums"> Show numbers along the lines</label>
-      <label class="inline" title="Marks interface down / up, router unreachable, router restarts and WAN address changes on the Live, Router health and Latency charts"><input type="checkbox" id="evShow" checked> Show events on the charts</label>
-    </div>
-    <div class="chart-box"><canvas id="liveChart"></canvas></div>
-  </section>
-
-  <section class="card">
-    <h2>Who is using bandwidth right now <span class="sub" id="nowStamp"></span></h2>
-    <div class="controls">
-      <div class="tabs" id="nowTabs">
-        <button data-w="now" class="on">Now</button><button data-w="1m">Last minute</button><button data-w="5m">Last 5 minutes</button>
-      </div>
-      <span class="sub" id="nowTotals"></span>
-    </div>
-    <div class="bw" id="nowRows"></div>
-  </section>
-
   <section class="card">
     <h2>Internet quality <span class="sub" id="qHost"></span></h2>
     <div class="controls">
-      <div class="tabs" id="qTabs"><button data-d="1">24 hours</button><button data-d="7" class="on">7 days</button><button data-d="30">30 days</button></div>
+      <div class="tabs" id="qTabs"><button data-d="0" class="on">Today</button><button data-d="1">24 hours</button><button data-d="7">7 days</button><button data-d="30">30 days</button></div>
       <span class="sub" id="qSince"></span>
     </div>
     <div id="qEmpty" class="sub" hidden></div>
     <div id="qBody">
-      <div class="q-grid">
+      <div class="q-head">
         <div class="q-ring" id="qRing"><b id="qScore">-</b><span id="qGrade"></span></div>
-        <div id="qParts"></div>
-        <div class="q-facts" id="qFacts"></div>
+        <div><div class="q-verdict" id="qVerdict"></div><div class="sub" id="qCompare"></div><ul class="q-events" id="qEvents"></ul></div>
       </div>
-      <div class="q-bars" id="qBars"></div>
-      <div class="q-labels" id="qLabels"></div>
-      <div class="sub" id="qBarsNote" style="margin-top:6px"></div>
+      <div class="q-cards" id="qCards"></div>
+      <div class="du" id="qLanes"></div>
     </div>
     <details class="q-how"><summary>How is the score calculated?</summary>
       <table>
@@ -110,8 +107,7 @@
         Measured from this server to the internet address set in Settings.</div>
     </details>
   </section>
-
-  <section class="card">
+  <section data-toc="Daily total" class="card">
     <h2>Daily total (download + upload)</h2>
     <div class="controls">
       <label class="inline">Show
@@ -128,8 +124,7 @@
     <div class="sub">Each bar is the day's total. Solid colour = download, faded = upload. The number on top is download + upload.</div>
     <div class="chart-box"><canvas id="weekChart"></canvas></div>
   </section>
-
-  <section class="card">
+  <section data-toc="Compare days" class="card">
     <h2>Pick days to compare, hour by hour</h2>
     <div class="controls">
       <div class="chips" id="dayChips"></div>
@@ -151,19 +146,9 @@
     <div class="summary" id="daySummary"></div>
   </section>
   <section class="card">
-    <h2>Router health</h2>
-    <div class="controls">
-      <label class="inline">Window
-        <select id="healthWindow"><option value="60" selected>1 hour</option><option value="360">6 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select>
-      </label>
-      <span class="sub" id="healthDescr"></span>
-    </div>
-    <div class="chart-box" style="height:240px"><canvas id="healthChart"></canvas></div>
-  </section>
-
-  <section class="card">
     <h2>Latency</h2>
     <div class="sub">Ping time to your internet and local-network targets (change them in Settings). Lower is better.</div>
+    <section class="tiles" id="latTiles"></section>
     <div class="controls">
       <label class="inline">Window
         <select id="latWindow"><option value="60" selected>1 hour</option><option value="360">6 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select>
@@ -184,52 +169,64 @@
     <div class="sub" id="latRange" style="margin-top:6px"></div>
     <div id="latOutages" style="margin-top:8px"></div>
   </section>
-
   <section class="card">
     <h2>DNS</h2>
     <div class="sub">How long name lookups take on each DNS server (choose the servers in Settings → DNS checks). <b>Cached</b> = a name the server already knows,
       which is what you feel when browsing. <b>Uncached</b> = a new name the server has to look up on the internet. Lower is better.</div>
     <div class="controls">
       <label class="inline">Window
-        <select id="dnsWindow"><option value="60">1 hour</option><option value="360">6 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select>
+        <select id="dnsWindow"><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="1440" selected>24 hours</option><option value="10080">7 days</option><option value="43200">30 days</option></select>
       </label>
       <label class="inline">Lookup
         <select id="dnsKind"><option value="c" selected>Cached</option><option value="u">Uncached</option></select>
       </label>
+      <span class="spacer"></span>
+      <button type="button" id="dnsPanL" title="Move the view earlier">◀</button>
+      <button type="button" id="dnsPanR" title="Move the view later">▶</button>
+      <button type="button" id="dnsZin" title="Zoom in">＋ Zoom in</button>
+      <button type="button" id="dnsZout" title="Zoom out">－ Zoom out</button>
+      <button type="button" id="dnsReset" title="Show the whole window">Reset</button>
     </div>
     <section class="tiles" id="dnsTiles" style="margin:10px 0"></section>
     <div class="chart-box" style="height:240px"><canvas id="dnsChart"></canvas></div>
     <div class="lat-key"><span class="k red"></span>server did not answer <span class="k amber"></span>some lookups failed <span class="k gap"></span>gap = no data recorded</div>
+    <div class="lat-nav" id="dnsNav" title="Drag the highlighted part to move it, drag its edges to zoom, or click elsewhere to jump">
+      <canvas id="dnsOv"></canvas>
+      <div class="lat-sel" id="dnsSel"><i class="h l"></i><i class="h r"></i></div>
+    </div>
     <div class="sub" id="dnsRange" style="margin-top:6px"></div>
     <div id="dnsRecent" style="margin-top:8px"></div>
   </section>
-
-  <section class="card">
-    <h2>Busiest hours</h2>
-    <div class="sub" id="hmSub">When your network is busiest. Click any square for the details of that hour.</div>
+  <section class="card" id="stCard">
+    <h2>Speed test <span class="sub" id="stNext"></span></h2>
+    <div class="sub">How fast data moves between this server and each speed test server. <b>Internal</b> = inside your provider's national network, <b>External</b> = the wider internet.
+      Choose the servers and the schedule in <a href="/settings#speedtest">Settings → Speed test</a>.</div>
+    <section class="tiles" id="stTiles" style="margin:10px 0"></section>
     <div class="controls">
-      <div class="tabs" id="hmMetric">
-        <button data-v="total" class="on">Total</button><button data-v="rx">Download</button><button data-v="tx">Upload</button>
-      </div>
+      <button type="button" class="primary" id="stAll">Test all servers</button>
+      <span class="sub" id="stState" role="status"></span>
+      <span class="spacer"></span>
       <label class="inline">Show
-        <select id="hmMeasure"><option value="volume">Data volume</option><option value="speed">Peak speed</option></select></label>
-      <label class="inline">Value <select id="hmMode"></select></label>
+        <select id="stWhat"><option value="down" selected>Download</option><option value="up">Upload</option><option value="ping">Connection time</option></select></label>
       <label class="inline">Period
-        <select id="hmDays"><option value="1">Today</option><option value="7" selected>7 days</option><option value="28">4 weeks</option><option value="84">12 weeks</option></select></label>
-      <div class="inline">Devices
-        <details class="msel" id="hmDevBox"><summary id="hmDevSum">All traffic (WAN)</summary>
-          <div class="msel-pop"><div class="msel-act"><button type="button" id="hmDevAll">All traffic</button></div><div id="hmDevList"></div></div>
-        </details></div>
+        <select id="stDays"><option value="1">24 hours</option><option value="7">7 days</option><option value="30" selected>30 days</option><option value="180">6 months</option></select></label>
     </div>
-    <div class="hm-wrap"><div id="hm" class="hm"></div></div>
-    <div class="hm-legend" id="hmLegend"></div>
-    <div class="grid2" style="margin-top:16px">
-      <div class="hm-sum" id="hmSummary"></div>
-      <div><b>Top 5 busiest slots</b><ol class="hm-top" id="hmTop"></ol></div>
-    </div>
-    <div id="hmDrill"></div>
+    <div class="chart-box" style="height:260px"><canvas id="stChart"></canvas></div>
+    <div class="lat-key" id="stKey" hidden>✕ on the bottom line = the test failed (point at it for the reason)</div>
+    <details id="stTable" style="margin-top:8px"><summary class="sub">Show the results as a table</summary>
+      <div class="table-wrap" style="max-height:260px;overflow:auto"><table><thead><tr><th>Time</th><th>Server</th><th class="num">Download</th><th class="num">Upload</th><th class="num">Connection time</th><th>Result</th></tr></thead><tbody id="stRows"></tbody></table></div></details>
   </section>
-
+  <section class="card">
+    <h2>Router health</h2>
+    <section class="tiles" id="healthTiles"></section>
+    <div class="controls">
+      <label class="inline">Window
+        <select id="healthWindow"><option value="60" selected>1 hour</option><option value="360">6 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select>
+      </label>
+      <span class="sub" id="healthDescr"></span>
+    </div>
+    <div class="chart-box" style="height:240px"><canvas id="healthChart"></canvas></div>
+  </section>
   <section class="card">
     <h2>Router outages <span class="sub" id="outSummary"></span></h2>
     <div class="sub">Times when the router could not be reached (two failed polls in a row). Last 30 days.</div>
@@ -237,16 +234,45 @@
       <thead><tr><th>Started</th><th>Ended</th><th class="num">Duration</th></tr></thead>
       <tbody id="outRows"></tbody></table></div>
   </section>
+  <section class="card">
+    <h2>Busiest hours</h2>
+    <div class="sub" id="hmSub">When your network is busiest. Click any square for the details of that hour.</div>
+    <div class="controls">
+      <div class="tabs" id="hmMetric">
+        <button data-v="total" class="on">Total</button><button data-v="rx">Download</button><button data-v="tx">Upload</button>
+      </div>
+      <div class="inline">Colour by
+        <div class="tabs" id="hmColour"><button data-v="usage" class="on" aria-pressed="true">Usage</button><button data-v="device" aria-pressed="false">Top device</button><button data-v="both" aria-pressed="false">Both</button></div></div>
+      <label class="inline">Show
+        <select id="hmMeasure"><option value="volume">Data volume</option><option value="speed">Peak speed</option></select></label>
+      <label class="inline">Value <select id="hmMode"></select></label>
+      <label class="inline">Period
+        <select id="hmDays"><option value="1">Today</option><option value="3">3 days</option><option value="7" selected>7 days</option><option value="28">4 weeks</option></select></label>
+      <div class="inline">Devices
+        <details class="msel" id="hmDevBox"><summary id="hmDevSum">All traffic (WAN)</summary>
+          <div class="msel-pop"><div class="msel-act"><button type="button" id="hmDevAll">All traffic</button></div><div id="hmDevList"></div></div>
+        </details></div>
+    </div>
+    <div class="hm-wrap"><div id="hm" class="hm"></div></div>
+    <div class="hm-legend" id="hmLegend"></div>
+    <div id="hmDrill"></div>
+    <div class="hm-who" id="hmWho" hidden></div>
+    <div class="grid2" style="margin-top:16px">
+      <div class="hm-sum" id="hmSummary"></div>
+      <div><b>Top 5 busiest slots</b><ol class="hm-top" id="hmTop"></ol></div>
+    </div>
+  </section>
+  <section data-toc="Disk" class="tiles" id="diskTiles"></section>
 </main>
 
 <script>
 // ---------- helpers ----------
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-Chart.defaults.color = css("--text");
+Chart.defaults.color = css("--muted");
 Chart.defaults.borderColor = css("--border");
 
 // One colour per weekday (Sun..Sat): a given weekday always has the same colour
-const DAY_COLORS = ["#c9a227","#e6194b","#3cb44b","#4363d8","#f58231","#911eb4","#00a6a6"];
+const DAY_COLORS = [css("--s4"), css("--s8"), css("--s3"), css("--s1"), css("--s2"), css("--s7"), css("--s6")];
 const colorOf = dateStr => DAY_COLORS[new Date(dateStr + "T00:00:00").getDay()];
 const weekdayOf = dateStr => new Date(dateStr + "T00:00:00").toLocaleDateString([], {weekday: "short"});
 const getJSON = async url => { const r = await fetch(url); if (!r.ok) throw new Error(url + " -> " + r.status); return r.json(); };
@@ -299,7 +325,7 @@ const pill = (ctx, text, x, y, align, fg, bg) => {             // small label on
 // Event markers: vertical lines for things that happened (list comes from /api/events).
 const EV = { list: [], on: true };
 try { EV.on = localStorage.getItem("mtEvents") !== "0"; } catch (e) {}
-const EV_COLOR = { if_down: "#d92d20", router_down: "#d92d20", if_up: "#22a06b", router_up: "#22a06b", reboot: "#f58231", ip: "#911eb4" };
+const EV_COLOR = { if_down: css("--bad"), router_down: css("--bad"), if_up: css("--ok"), router_up: css("--ok"), reboot: css("--s2"), ip: css("--s7") };
 const evMarks = { id: "evMarks",
   afterEvent(chart, args) {                                    // remember where the pointer is, so a crowded marker can show its label
     const e = args.event, a = chart.chartArea; if (!a || !EV.on || !EV.list.length) return;
@@ -359,7 +385,7 @@ const liveLabels = {
       const put = (i, text, dy, align) => {
         ctx.textAlign = align;
         const x = Math.min(Math.max(pts[i].x, area.left + 30), area.right - (align === "right" ? 0 : 30));
-        ctx.fillText(text, x, Math.max(pts[i].y + dy, area.top + 10));
+        haloText(ctx, text, x, Math.max(pts[i].y + dy, area.top + 10));
       };
       let peak = li;
       vals.forEach((v, i) => { if (v != null && v > vals[peak]) peak = i; });
@@ -455,8 +481,8 @@ async function refreshWeek() {
   weekChart.data.labels = weekData.map(d => `${d.weekday} ${d.date.slice(5)}`);
   weekChart.data.datasets[0].data = weekData.map(d => d.rx_gb);
   weekChart.data.datasets[1].data = weekData.map(d => d.tx_gb);
-  weekChart.data.datasets[0].backgroundColor = weekData.map(d => colorOf(d.date));
-  weekChart.data.datasets[1].backgroundColor = weekData.map(d => colorOf(d.date) + "77");
+  weekChart.data.datasets[0].backgroundColor = css("--accent");
+  weekChart.data.datasets[1].backgroundColor = css("--accent") + "66";
   weekChart.update();
   const sum = k => weekData.reduce((a, d) => a + d[k], 0);
   document.getElementById("weekStats").innerHTML =
@@ -497,13 +523,8 @@ const pointValues = {
     ctx.save();
     ctx.font = "600 11px system-ui, sans-serif";
     ctx.textAlign = "center";
-    chart.data.datasets.forEach((ds, di) => {
-      ctx.fillStyle = ds.borderColor;
-      chart.getDatasetMeta(di).data.forEach((pt, i) => {
-        const v = ds.data[i];
-        if (v) ctx.fillText(fmtMB(v), pt.x, pt.y - 8);
-      });
-    });
+    pointLabels(ctx, chart.data.datasets.flatMap((ds, di) => chart.getDatasetMeta(di).data
+      .map((pt, i) => ({ v: ds.data[i], x: pt.x, y: pt.y - 8, color: ds.borderColor, text: ds.data[i] ? fmtMB(ds.data[i]) : "" })).filter(p => p.v)));
     ctx.restore();
   }
 };
@@ -535,7 +556,10 @@ function donutHover(e, els, chart) {
   const c = document.getElementById("hourCenter");
   c.innerHTML = i < 0 ? c.dataset.total || "" :
     `<b style="font-size:1.5rem;color:${base[i]}">${fmtMB(ds.data[i])}</b><b>${esc(String(chart.data.labels[i]))}</b><span class="sub">${(ds.data[i] / (ds.data.reduce((a, v) => a + v, 0) || 1) * 100).toFixed(1)}%</span>`;
+  // the card of the same slice below the chart stands out, the others step back
+  document.querySelectorAll("#daySummary > div").forEach((card, k) => { card.classList.toggle("lit", k === i); card.classList.toggle("dim", i >= 0 && k !== i); });
 }
+document.getElementById("hourRound").addEventListener("mouseleave", () => { if (hourRound) donutHover(null, [], hourRound); });
 function applyHourStyle() {
   const style = hourStyle, round = style === "clock" || style === "donut", sets = hourChart.data.datasets;
   document.getElementById("hourBox").hidden = round;
@@ -619,7 +643,7 @@ async function refreshHourly() {
 document.getElementById("direction").onchange = refreshHourly;
 document.getElementById("showNums").onchange = () => hourChart.update();
 
-const RF = {live:5,totals:30,now:5,usage:30,wanip:1800,health:30,latency:30,dns:60,quality:60,ifaces:15,ifchart:30,disk:60,heat:300,outages:60};
+const RF = {live:5,totals:30,now:5,usage:30,wanip:1800,health:30,latency:30,dns:60,speed:60,quality:60,ifaces:15,ifchart:30,disk:60,heat:300,outages:60};
 fetch("/api/info").then(r => r.json()).then(i => Object.assign(RF, i.refresh || {})).catch(() => {});   // seconds; edited in Settings
 const every = (key, fn) => { const next = () => setTimeout(async () => { try { await fn(); } catch (e) { console.error(e); } next(); }, Math.max(2, RF[key]) * 1000); next(); };
 
@@ -650,6 +674,10 @@ const fmtDT = ts => ts ? new Date(ts * 1000).toLocaleString([], { month: "short"
 const delta = p => p == null ? '<span class="sub">n/a</span>' : `<span class="delta ${p > 0 ? "up" : "down"}">${p > 0 ? "▲" : "▼"} ${Math.abs(p)}%</span>`;
 const tile = (label, big, sub = "", extra = "") => `<div class="tile" data-tid="${String(label).replace(/<[^>]*>/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-")}"><span class="sub">${label}</span><b>${big}</b>${sub ? `<span class="sub">${sub}</span>` : ""}${extra}</div>`;
 
+const rosTile = r => tile("RouterOS version", r.installed ? esc(r.installed) : "-",
+  !r.installed ? "not reported by the router" : r.channel === "off" ? "update check is off" : !r.comparable ? "only RouterOS 7 is checked for updates"
+    : r.update ? `<b style="color:var(--amber);font-size:inherit">▲ ${esc(r.latest)} is available</b> (${esc(r.channel)})`
+    : r.latest ? `up to date (${esc(r.channel)})` : r.error ? esc(r.error) : "not checked yet");
 async function loadHealthTiles(series) {
   const h = series.now || {};
   const bar = (v, hot) => v == null ? "" : `<div class="meter"><i class="${v >= hot ? "hot" : v >= hot * .75 ? "mid" : ""}" style="width:${Math.min(100, v)}%"></i></div>`;
@@ -658,7 +686,7 @@ async function loadHealthTiles(series) {
     tile("Memory used", h.mem_pct == null ? "-" : h.mem_pct + "%",
          h.mem_total ? `${((h.mem_used ?? h.mem_total * h.mem_pct / 100) / 1048576).toFixed(0)} MB of ${(h.mem_total / 1048576).toFixed(0)} MB` : "", bar(h.mem_pct, 90)) +
     tile("Temperature", h.temp == null ? "-" : h.temp.toFixed(1) + " °C", h.temp == null ? "not reported" : "") +
-    tile("Router uptime", h.uptime == null ? "-" : fmtDur(h.uptime), "") : "";
+    tile("Router uptime", h.uptime == null ? "-" : fmtDur(h.uptime), "") + rosTile(series.routeros || {}) : "";
   document.getElementById("healthDescr").textContent = h.descr || "";
 }
 let healthChart;
@@ -670,7 +698,7 @@ async function refreshHealth() {
       type: "line", data: { labels: [], datasets: [
         { label: "CPU %", data: [], borderColor: css("--accent"), pointRadius: 0, ...SMOOTH_LINE, borderWidth: 2 },
         { label: "Memory %", data: [], borderColor: css("--accent2"), pointRadius: 0, ...SMOOTH_LINE, borderWidth: 2 },
-        { label: "Temp °C", data: [], borderColor: "#f58231", pointRadius: 0, ...SMOOTH_LINE, borderWidth: 2, yAxisID: "t" } ] },
+        { label: "Temp °C", data: [], borderColor: css("--s2"), pointRadius: 0, ...SMOOTH_LINE, borderWidth: 2, yAxisID: "t" } ] },
       options: { maintainAspectRatio: false, animation: false, interaction: { mode: "index", intersect: false },
         plugins: { tooltip: { callbacks: { label: c => `${c.dataset.label}: ${(c.dataset.raw || [])[c.dataIndex] ?? c.formattedValue}` } } },
         scales: { y: { beginAtZero: true, max: 100, title: { display: true, text: "%" } },
@@ -680,7 +708,7 @@ async function refreshHealth() {
     healthChart.$ts = ser.map(p => p.ts);
     healthChart.$limits = al.on ? [
       { value: al.cpu, color: css("--accent"), label: `CPU alert at ${al.cpu}%` },
-      { value: al.temp, axis: "t", color: "#f58231", label: `temperature alert at ${al.temp} °C` } ] : [];
+      { value: al.temp, axis: "t", color: css("--s2"), label: `temperature alert at ${al.temp} °C` } ] : [];
     healthChart.data.labels = ser.map(p => fmtTime(p.ts));
     [ser.map(p => p.cpu), ser.map(p => p.mem_pct), ser.map(p => p.temp)].forEach((raw, i) => {
       healthChart.data.datasets[i].raw = raw; healthChart.data.datasets[i].data = smoothSeries(raw); });
@@ -716,9 +744,9 @@ const ipFlag = cc => /^[A-Z]{2}$/.test(cc || "") ? `<img class="ipFlag" src="htt
 const ipLog = h => (h || []).length ? `<div class="ipLog">${h.map((x, i) =>
   `<div class="${i ? "ipOld" : "ipNew"}"><span>${ipFlag(x.cc)}${esc(x.ip)}</span><span>${i ? "from " : "since "}${new Date(x.ts * 1000).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: TZ })}</span></div>`).join("")}</div>` : "";
 async function refreshWanIp() {
-  try { WANIP = await getJSON("/api/wan/ip"); document.getElementById("wanIpTiles").innerHTML = `<div class="tile" data-tid="nat-addresses"><span class="sub">NAT Addresses</span>
-           <div class="sub" style="margin-top:8px">External NAT address</div><b>${ipFlag((WANIP.history || [])[0]?.cc)}${esc(WANIP.wan_ip) || "-"}</b>${ipLog(WANIP.history)}
-           <div class="sub" style="margin-top:12px">Internal NAT address</div><b>${ipFlag((WANIP.int_history || [])[0]?.cc)}${esc(WANIP.int_ip) || "-"}</b>${ipLog(WANIP.int_history)}</div>`; } catch (e) { console.error(e); }
+  try { WANIP = await getJSON("/api/wan/ip"); document.getElementById("wanIpTiles").innerHTML = `<div class="tile" data-tid="nat-addresses"><h2>NAT address history</h2><div class="nat">
+           <div><div class="sub">External (seen from the internet)</div><b>${ipFlag((WANIP.history || [])[0]?.cc)}${esc(WANIP.wan_ip) || "-"}</b>${ipLog(WANIP.history)}</div>
+           <div><div class="sub">Internal (inside the provider's network)</div><b>${ipFlag((WANIP.int_history || [])[0]?.cc)}${esc(WANIP.int_ip) || "-"}</b>${ipLog(WANIP.int_history)}</div></div></div>`; } catch (e) { console.error(e); }
 }
 
 async function refreshUsage() {
@@ -740,7 +768,32 @@ async function refreshUsage() {
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const HM = { metric: "total", sel: null };
+const HM = { metric: "total", sel: null, colour: "usage", heat: null, who: null };
+try { const v = localStorage.getItem("mtHeatColour"); if (v === "device" || v === "both") HM.colour = v; } catch (e) {}
+const hmDevColor = i => `var(--s${i + 1})`;
+const hmPct = p => p > 0 && p < 1 ? "<1%" : Math.round(p) + "%";
+// one line per device: name, bar, amount, share and (over the whole period) its busiest hours
+function hmRank(r, hours) {
+  const max = Math.max(...r.devices.map(d => d.mb), r.others?.mb || 0, 0.0001), hh = x => String(x).padStart(2, "0") + ":00";
+  const line = (color, name, d, note) => `<div class="who-row"><span class="who-name"><i style="background:${color}"></i>${name}</span>
+    <div class="bar"><i style="width:${d.mb / max * 100}%;background:${color}"></i></div><b>${fmtMB(d.mb)}</b><span class="num">${hmPct(d.pct)}</span>${hours ? `<span class="sub">${note}</span>` : ""}</div>`;
+  return `<div class="who${hours ? " hours" : ""}">` + r.devices.map(d => line(hmDevColor(d.color), esc(d.name), d, d.busy ? `mostly ${hh(d.busy[0])}–${hh(d.busy[1])}` : "all through the day")).join("")
+    + (r.others ? line("var(--muted)", `${r.others.count} other${r.others.count > 1 ? "s" : ""}`, r.others, "") : "") + "</div>";
+}
+// four letters per device for the squares; when two would look the same, the end of the name is used as well
+function hmTags(names) {
+  const out = {};
+  [...new Set(names)].forEach(n => { const c = [...n]; let t = c.slice(0, 4).join("");
+    if (Object.values(out).includes(t)) t = c.slice(0, 2).join("") + c.slice(-2).join("");
+    out[n] = t; });
+  return out;
+}
+function renderWho(w) {
+  const el = document.getElementById("hmWho");
+  el.hidden = false;
+  el.innerHTML = `<b>Who used the most</b> <span class="sub">${w.days === 1 ? "today" : `last ${w.days} days`} · ${{ total: "download + upload", rx: "download", tx: "upload" }[HM.metric]} · ${hmDevices().length ? "share of the devices you picked" : "share of all Wi-Fi traffic (wired devices are not included)"}</span>`
+    + (w.devices.length ? hmRank(w, true) : '<div class="sub" style="margin-top:6px">No Wi-Fi traffic recorded in this period.</div>');
+}
 const HM_STOPS = [[253, 230, 138], [251, 146, 60], [239, 68, 68], [127, 29, 29]];     // yellow -> orange -> red -> dark red
 const hmColor = t => {
   if (t <= 0) return null;
@@ -769,7 +822,10 @@ function hmFillModes() {
 function renderHeat(r) {
   const max = Math.max(...r.grid.flat(), 0.0001), rmax = Math.max(...r.row_totals, 0.0001), cmax = Math.max(...r.col_totals, 0.0001);
   const nw = (dowNow() + 6) % 7, nh = hourNow(), u = r.unit;
-  const pk = r.busiest;
+  const pk = r.busiest, byDev = HM.colour !== "usage" && HM.who?.devices.length, both = byDev && HM.colour === "both";
+  const cells = byDev ? HM.who.grid.flat().filter(Boolean) : [], devMax = Math.max(...cells.map(c => c.mb), 0.0001);
+  const devCol = byDev ? Object.fromEntries(HM.who.devices.map(d => [d.mac, d.color])) : {};
+  const tags = byDev ? hmTags([...HM.who.devices.map(d => d.name), ...cells.map(c => c.name)]) : {};
   let h = "<span></span>" + [...Array(24).keys()].map(x => `<span class="hh ${x === nh ? "nowh" : ""}">${String(x).padStart(2, "0")}</span>`).join("")
         + `<span class="hh">${u === "MB" ? "Day total" : "Day peak"}</span>`;
   const order = [...Array(7).keys()].map(i => ((r.week_start ?? 0) + i) % 7);       // rows start on your first day of the week
@@ -777,9 +833,20 @@ function renderHeat(r) {
     const row = r.grid[w];
     h += w === nw ? `<span class="lbl today" title="Today">${DAYS[w]}<small>today</small></span>` : `<span class="lbl">${DAYS[w]}</span>`;
     row.forEach((v, x) => {
-      const t = hmT(v, max), bg = hmColor(t);
+      const t = hmT(v, max), bg = hmColor(t), lead = byDev && HM.who.grid[w][x];
       const cls = ["hmc", w === nw ? "trow" : "", pk && pk.weekday === w && pk.hour === x ? "peak" : "", w === nw && x === nh ? "nowc" : "",
                    HM.sel && HM.sel[0] === w && HM.sel[1] === x ? "sel" : ""].join(" ");
+      if (byDev) {
+        const col = !lead ? "" : lead.mac in devCol ? hmDevColor(devCol[lead.mac]) : "var(--muted)";
+        if (both) {                                            // the usage colour and amount, with the top device's name and colour below
+          h += `<span class="${cls} who-c who-b" data-w="${w}" data-h="${x}" style="${bg ? `--b:${bg};color:${t > .55 ? "#fff" : "#3b2a05"};` : ""}${lead ? `--c:${col}` : ""}"
+             title="${DAYS[w]} ${String(x).padStart(2, "0")}:00 — ${hmBoth(v, r.alt_grid[w][x], u, r.alt_unit)}${lead ? ` · ${esc(lead.name)} used the most: ${lead.pct}% of ${fmtMB(lead.mb)} over Wi-Fi` : ""}"><b>${hmShort(v, u)}</b><small>${lead ? esc(tags[lead.name]) : ""}</small></span>`;
+          return;
+        }
+        h += `<span class="${cls} who-c" data-w="${w}" data-h="${x}"${lead ? ` style="--c:${col};--m:${Math.round(8 + 42 * hmT(lead.mb, devMax))}%"` : ""}
+             title="${DAYS[w]} ${String(x).padStart(2, "0")}:00 — ${lead ? `${esc(lead.name)} used the most: ${lead.pct}% of ${fmtMB(lead.mb)}` : "no Wi-Fi traffic"}">${lead ? `<b>${esc(tags[lead.name])}</b><small>${lead.pct}%</small>` : ""}</span>`;
+        return;
+      }
       h += `<span class="${cls}" data-w="${w}" data-h="${x}" style="${bg ? `background:${bg};color:${t > .55 ? "#fff" : "#3b2a05"}` : ""}"
              title="${DAYS[w]} ${String(x).padStart(2, "0")}:00 — ${hmBoth(v, r.alt_grid[w][x], u, r.alt_unit)}">${hmShort(v, u)}</span>`;
     });
@@ -788,10 +855,14 @@ function renderHeat(r) {
   h += `<span class="lbl">${u === "MB" ? "Hour total" : "Hour peak"}</span>` + r.col_totals.map((v, x) =>
     `<span class="ct" title="${String(x).padStart(2, "0")}:00 — ${hmFull(v, u)}"><i style="height:${v / cmax * 100}%"></i></span>`).join("") + "<span></span>";
   document.getElementById("hm").innerHTML = h;
+  document.getElementById("hm").classList.toggle("both", !!both);
 
   const grad = HM_STOPS.map((c, i) => `rgb(${c}) ${(i / (HM_STOPS.length - 1) * 100).toFixed(0)}%`).join(", ");
-  document.getElementById("hmLegend").innerHTML = `<div><div class="scale" style="background:linear-gradient(90deg, ${grad})"></div>
-    <div class="ticks"><span>0</span><span>${hmFull(max * .25, u)}</span><span>${hmFull(max, u)}</span></div></div>
+  const scale = `<div><div class="scale" style="background:linear-gradient(90deg, ${grad})"></div>
+    <div class="ticks"><span>0</span><span>${hmFull(max * .25, u)}</span><span>${hmFull(max, u)}</span></div></div>`;
+  document.getElementById("hmLegend").innerHTML = byDev ? (both ? scale + `<span>background and number = ${u === "MB" ? "all internet traffic" : "peak speed"} · name and strip = the Wi-Fi device that used the most data:</span>` : "") + HM.who.devices.map(d => `<span class="who-key"><i style="background:${hmDevColor(d.color)}"></i>${esc(tags[d.name])} = ${esc(d.name)}</span>`).join("")
+    + (HM.who.others ? '<span class="who-key"><i style="background:var(--muted)"></i>any other device</span>' : "") + (both ? "" : "<span>% = its share of " + (hmDevices().length ? "the picked devices" : "the Wi-Fi traffic") + " in that hour · paler = quieter hour</span>")
+  : `${scale}
     <span>colour scale (${u === "MB" ? "per hour" : "peak speed"}) · <b style="color:var(--text)">outlined</b> = busiest · <span style="color:var(--accent)">dotted</span> = now · <span style="color:var(--accent)">framed row</span> = today</span>`;
 
   const who = r.device_name ? `Device: <b>${esc(r.device_name)}</b>` : "All WAN traffic";
@@ -807,7 +878,14 @@ function renderHeat(r) {
 }
 
 async function refreshHeat() {
-  try { renderHeat(await getJSON("/api/wan/heatmap?" + hmParams())); } catch (e) { console.error(e); }
+  const p = hmParams().toString(), old = () => p !== hmParams().toString();      // a choice changed meanwhile: its own answer is on the way
+  try {
+    const [heat, who] = await Promise.all([getJSON("/api/wan/heatmap?" + p), getJSON("/api/wan/heatmap/devices?" + p).catch(e => { console.error(e); return null; })]);
+    if (old()) return;
+    HM.heat = heat; HM.who = who;
+    if (who) renderWho(who); else document.getElementById("hmWho").hidden = true;
+    renderHeat(heat);
+  } catch (e) { console.error(e); }
 }
 
 async function showDrill(w, x) {
@@ -815,9 +893,13 @@ async function showDrill(w, x) {
   const el = document.getElementById("hmDrill");
   try {
     const p = hmParams(); p.set("weekday", w); p.set("hour", x);
-    const r = await getJSON("/api/wan/heatmap/slot?" + p), u = r.unit, max = Math.max(...r.items.map(i => i.value), 0.0001);
-    el.innerHTML = `<div class="hm-drill"><div class="controls" style="margin:0 0 6px"><b>${DAYS[w]} ${String(x).padStart(2, "0")}:00 — each week</b>
-      <span class="spacer"></span><button id="hmClose">Close</button></div>` +
+    const [r, who] = await Promise.all([getJSON("/api/wan/heatmap/slot?" + p), getJSON("/api/wan/heatmap/devices?" + p).catch(() => null)]);
+    if (!HM.sel || HM.sel[0] !== w || HM.sel[1] !== x) return;                     // another square was clicked meanwhile
+    const u = r.unit, max = Math.max(...r.items.map(i => i.value), 0.0001);
+    el.innerHTML = `<div class="hm-drill"><div class="controls" style="margin:0 0 6px"><b>${DAYS[w]} ${String(x).padStart(2, "0")}:00 — who used the most</b>
+      <span class="sub">${who?.devices.length ? `${fmtMB(who.total_mb)} over Wi-Fi${r.items.length > 1 ? `, ${r.items.length} weeks together` : ""}` : ""}</span><span class="spacer"></span><button id="hmClose">Close</button></div>` +
+      (who?.devices.length ? hmRank(who, false) : '<div class="sub">No Wi-Fi traffic recorded in this hour</div>') +
+      `<div style="margin:12px 0 4px"><b>Each week</b></div>` +
       (r.items.length ? r.items.map(i => `<div class="row"><span>${new Date(i.date + "T00:00:00").toLocaleDateString([], { day: "numeric", month: "short" })}</span>
         <div class="bar"><i style="width:${i.value / max * 100}%"></i></div><b>${hmBoth(i.value, i.alt, u, r.alt_unit)}</b></div>`).join("") : '<div class="sub">No data for this slot</div>') + "</div>";
     document.getElementById("hmClose").onclick = () => { HM.sel = null; el.innerHTML = ""; refreshHeat(); };
@@ -827,6 +909,17 @@ async function showDrill(w, x) {
 
 document.getElementById("hm").onclick = e => {
   const c = e.target.closest(".hmc"); if (c) showDrill(+c.dataset.w, +c.dataset.h);
+};
+function hmSetColour(v) {
+  HM.colour = v;
+  document.querySelectorAll("#hmColour button").forEach(b => { b.classList.toggle("on", b.dataset.v === v); b.setAttribute("aria-pressed", b.dataset.v === v); });
+  if (HM.heat) renderHeat(HM.heat);
+}
+hmSetColour(HM.colour);
+document.getElementById("hmColour").onclick = e => {
+  const v = e.target.dataset.v; if (!v) return;
+  try { localStorage.setItem("mtHeatColour", v); } catch (err) {}
+  hmSetColour(v);
 };
 document.getElementById("hmMetric").onclick = e => {
   const v = e.target.dataset.v; if (!v) return;
@@ -899,7 +992,7 @@ const latBands = { id: "latBands", beforeDatasetsDraw(chart) {
     const txt = o.ongoing ? "ongoing · " + fmtDur(o.seconds) : fmtDur(o.seconds), pw = ctx.measureText(txt).width + 12;
     if (wd >= pw + 6) {                                                                               // label only when it fits inside the band
       const px = x0 + (wd - pw) / 2, py = ca.top + 6;
-      ctx.fillStyle = "#d92d20"; ctx.beginPath();
+      ctx.fillStyle = css("--bad"); ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(px, py, pw, 17, 8.5); else ctx.rect(px, py, pw, 17);
       ctx.fill(); ctx.fillStyle = "#fff"; ctx.fillText(txt, x0 + wd / 2, py + 9);
     }
@@ -942,7 +1035,7 @@ function latDraw() {
   latChart.options.scales.x.min = from; latChart.options.scales.x.max = to;
   latChart.options.scales.x.ticks.callback = v => latFmt(v, long);
   latChart.data.datasets = latDatasets(d);
-  latChart.$limits = d.high_ms ? [{ value: d.high_ms, color: "#d92d20", label: `high latency: ${d.high_ms} ms` }] : [];
+  latChart.$limits = d.high_ms ? [{ value: d.high_ms, color: css("--bad"), label: `high latency: ${d.high_ms} ms` }] : [];
   latChart.update();
   latNavUpdate();
   latSummary(d, from, to);
@@ -984,9 +1077,9 @@ function latNavUpdate() {
   });
   tg.forEach(t => t.series.forEach(p => {
     if (!p.worst || p.worst <= 0 || p.worst >= 100) return;
-    g.fillStyle = "#f59e0b"; g.fillRect((p.ts - o.from) / span * W, 0, Math.max(2, bw), H * .45);
+    g.fillStyle = css("--amber"); g.fillRect((p.ts - o.from) / span * W, 0, Math.max(2, bw), H * .45);
   }));
-  g.fillStyle = "#d92d20";
+  g.fillStyle = css("--bad");
   tg.forEach(t => (t.outages || []).forEach(q => {
     const x0 = Math.max(0, (q.start - o.from) / span * W), x1 = Math.min(W, (q.end - o.from) / span * W);
     if (x1 > x0 || (q.end > o.from && q.start < o.to)) g.fillRect(x0, 0, Math.max(2, x1 - x0), H);
@@ -1025,7 +1118,7 @@ async function refreshLatency() {
       const l = t.latest, down = l && l.loss >= 100;
       const big = !l ? "-" : down ? "down" : (l.avg < 10 ? l.avg.toFixed(1) : Math.round(l.avg)) + " ms";
       const hot = l && !down && t.id === 0 && l.avg > r.high_ms;
-      return tile(`${t.name} latency`, `<span style="color:${down ? "#d92d20" : hot ? "#f59e0b" : "inherit"}">${big}</span>`,
+      return tile(`${t.name} latency`, `<span style="color:${down ? "var(--bad)" : hot ? "var(--amber)" : "inherit"}">${big}</span>`,
         `${t.host} · loss ${t.stats.loss ?? "-"}% · avg ${t.stats.avg ?? "-"} ms · jitter ${t.stats.jitter ?? "-"} ms`);
     }).join("");
     if (LAT.zoom) { LAT.zoom = { from: Math.max(LAT.zoom.from, r.from), to: Math.max(LAT.zoom.to, r.from + 120) }; LAT.detail = null; latDetailSoon(); }
@@ -1070,13 +1163,15 @@ document.getElementById("latWindow").onchange = () => { LAT.zoom = null; LAT.det
 refreshLatency(); every("latency", refreshLatency);
 
 /* ---------- DNS response time ---------- */
+// DNSD = the whole window; DNSZ.zoom = { from, to } in unix time or null; DNSZ.detail = finer data for the zoomed range
 let dnsChart, DNSD = null;
-const DNS_COLORS = ["#4363d8", "#e6194b", "#3cb44b", "#f58231", "#911eb4", "#00a6a6", "#c9a227", "#f032e6"];
+const DNSZ = { zoom: null, detail: null };
+const DNS_COLORS = [css("--s1"), css("--s2"), css("--s3"), css("--s4"), css("--s5"), css("--s6"), css("--s7"), css("--s8")];
 const dnsKind = () => document.getElementById("dnsKind").value;              // "c" = cached, "u" = uncached
 const dnsMs = v => v == null ? "-" : (v < 10 ? (+v).toFixed(1) : Math.round(v)) + " ms";
 // red / amber bands where lookups failed (all of them / some of them)
 const dnsBands = { id: "dnsBands", beforeDatasetsDraw(chart) {
-  const d = DNSD; if (!d) return;
+  const d = DNSZ.detail || DNSD; if (!d) return;
   const { ctx, chartArea: ca, scales: { x } } = chart, w = Math.max(d.bucket, d.interval || 60), k = dnsKind();
   ctx.save();
   d.resolvers.forEach(r => r.series.forEach(p => {
@@ -1090,8 +1185,9 @@ const dnsBands = { id: "dnsBands", beforeDatasetsDraw(chart) {
 } };
 
 function dnsDraw() {
-  const d = DNSD; if (!d) return;
-  const k = dnsKind(), long = d.to - d.from > 86400, gap = Math.max(3 * d.bucket, 2.5 * (d.interval || 60));
+  const d = DNSZ.detail || DNSD; if (!d) return;
+  const from = DNSZ.zoom ? DNSZ.zoom.from : d.from, to = DNSZ.zoom ? DNSZ.zoom.to : d.to;
+  const k = dnsKind(), long = to - from > 86400, gap = Math.max(3 * d.bucket, 2.5 * (d.interval || 60));
   if (!dnsChart) dnsChart = new Chart(document.getElementById("dnsChart"), {
     type: "line", data: { datasets: [] }, plugins: [dnsBands, limitLines, evMarks],
     options: { maintainAspectRatio: false, animation: false, spanGaps: false, elements: { point: { radius: 0, hitRadius: 8 } },
@@ -1101,7 +1197,7 @@ function dnsDraw() {
         label: c => `${c.dataset.label}: ${c.raw.worst >= 100 ? "no answer" : dnsMs(c.parsed.y)}`,
         afterLabel: c => c.raw.worst > 0 && c.raw.worst < 100 ? `failed lookups ${Math.round(c.raw.worst)}%` : "" } } },
       scales: { y: { min: 0, title: { display: true, text: "ms" } }, x: { type: "linear", ticks: { maxTicksLimit: 8 } } } } });
-  dnsChart.options.scales.x.min = d.from; dnsChart.options.scales.x.max = d.to;
+  dnsChart.options.scales.x.min = from; dnsChart.options.scales.x.max = to;
   dnsChart.options.scales.x.ticks.callback = v => latFmt(v, long);
   dnsChart.data.datasets = d.resolvers.map((r, i) => {
     const pts = []; let prev = null;
@@ -1114,17 +1210,98 @@ function dnsDraw() {
     const col = DNS_COLORS[i % DNS_COLORS.length];
     return { label: r.name === r.host ? r.host : `${r.name} (${r.host})`, borderColor: col, backgroundColor: col, borderWidth: 2, ...SMOOTH_LINE, data: pts };
   });
-  dnsChart.$limits = k === "c" && d.high_ms ? [{ value: d.high_ms, color: "#d92d20", label: `slow DNS alert: ${d.high_ms} ms` }] : [];
+  dnsChart.$limits = k === "c" && d.high_ms ? [{ value: d.high_ms, color: css("--bad"), label: `slow DNS alert: ${d.high_ms} ms` }] : [];
   dnsChart.update();
+  dnsNavUpdate();
   const kn = k === "c" ? "cached" : "uncached";
   dnsRecent(kn);
   dnsTilesRender();
-  document.getElementById("dnsRange").innerHTML = `Test names (one picked at random each check): <b>${esc((d.test_names || []).join(", "))}</b>, checked every ${d.interval} s. ` + d.resolvers.map(r => {
+  const mins = (to - from) / 60, span = mins >= 1440 ? `${(mins / 1440).toFixed(1)} days` : mins >= 120 ? `${(mins / 60).toFixed(1)} hours` : `${Math.round(mins)} minutes`;
+  document.getElementById("dnsRange").innerHTML = `${DNSZ.zoom ? "Zoomed" : "Showing"} ${latFmt(from, true)} to ${latFmt(to, true)} (${span}). Test names (one picked at random each check): <b>${esc((d.test_names || []).join(", "))}</b>, checked every ${d.interval} s. ` + d.resolvers.map(r => {
     const s = r.stats[kn];
     return `<b>${esc(r.name)}</b>: avg ${dnsMs(s.avg)} · slowest 5% ${dnsMs(s.p95)} · max ${dnsMs(s.max)} · failed ${s.fail ?? "-"}%`
       + (r.outage_seconds ? ` · not answering ${fmtDur(r.outage_seconds)}` : "");
   }).join(" &nbsp;|&nbsp; ");
 }
+
+/* ----- overview strip with the draggable zoom selection, as on the latency chart ----- */
+function dnsNavUpdate() {
+  const o = DNSD; if (!o) return;
+  const cv = document.getElementById("dnsOv"), box = document.getElementById("dnsNav"), dpr = window.devicePixelRatio || 1;
+  const W = box.clientWidth, H = 46; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+  const g = cv.getContext("2d"); g.scale(dpr, dpr); g.clearRect(0, 0, W, H);
+  const span = o.to - o.from, k = dnsKind(), bw = Math.max(2, Math.max(o.bucket, o.interval || 60) / span * W), at = new Map();
+  o.resolvers.forEach(r => r.series.forEach(p => {                                       // per moment: the slowest server and the worst failure
+    const q = at.get(p.ts) || { ms: 0, worst: 0 };
+    q.ms = Math.max(q.ms, p[k + "_avg"] || 0); q.worst = Math.max(q.worst, p[k + "_worst"] || 0); at.set(p.ts, q);
+  }));
+  const top = Math.max(1, ...[...at.values()].map(q => q.ms));
+  at.forEach((q, ts) => {
+    const x = (ts - o.from) / span * W, hh = Math.max(2, q.ms / top * (H - 6));
+    g.fillStyle = css("--muted"); g.globalAlpha = .55; g.fillRect(x, H - hh, bw, hh); g.globalAlpha = 1;
+    if (q.worst > 0) { g.fillStyle = css(q.worst >= 100 ? "--bad" : "--amber"); g.fillRect(x, 0, bw, q.worst >= 100 ? H : H * .45); }
+  });
+  g.fillStyle = css("--border"); g.fillRect(0, H - 1, W, 1);
+  const z = dnsFrac(), sel = document.getElementById("dnsSel");
+  sel.style.left = z.a * 100 + "%"; sel.style.width = Math.max(0.5, (z.b - z.a) * 100) + "%";
+}
+function dnsFrac() {                                             // the zoomed part, as fractions of the whole window
+  const o = DNSD, z = DNSZ.zoom; if (!o || !z) return { a: 0, b: 1 };
+  const span = o.to - o.from;
+  return { a: Math.max(0, (z.from - o.from) / span), b: Math.min(1, (z.to - o.from) / span) };
+}
+function dnsSetFrac(a, b) {
+  const o = DNSD; if (!o || !o.enabled) return;
+  const span = o.to - o.from, minW = Math.min(1, Math.max(300, 5 * (o.interval || 60)) / span);      // never narrower than about five checks
+  if (b - a < minW) { const c = (a + b) / 2; a = c - minW / 2; b = c + minW / 2; }
+  if (a < 0) { b -= a; a = 0; } if (b > 1) { a -= b - 1; b = 1; } a = Math.max(0, a);
+  DNSZ.zoom = a <= 0.002 && b >= 0.998 ? null : { from: Math.round(o.from + a * span), to: Math.round(o.from + b * span) };
+  DNSZ.detail = null; dnsDraw(); dnsDetailSoon();
+}
+let dnsTimer;
+function dnsDetailSoon() {                                       // fetch finer data for the zoomed range once the user pauses
+  clearTimeout(dnsTimer);
+  if (!DNSZ.zoom) return;
+  dnsTimer = setTimeout(async () => {
+    const z = DNSZ.zoom; if (!z) return;
+    try { const d = await getJSON(`/api/dns?from=${z.from}&to=${z.to}`); if (DNSZ.zoom === z) { DNSZ.detail = d; dnsDraw(); } } catch (e) { console.error(e); }
+  }, 180);
+}
+function dnsUnzoom() { clearTimeout(dnsTimer); DNSZ.zoom = DNSZ.detail = null; }
+(function dnsControls() {
+  const nav = document.getElementById("dnsNav"); let drag = null;
+  const pos = e => { const r = nav.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+  nav.addEventListener("pointerdown", e => {
+    if (!DNSD) return;
+    const x = pos(e), z = dnsFrac(), cls = e.target.classList, zoomed = z.b - z.a < 0.995;
+    const mode = cls.contains("l") ? "l" : cls.contains("r") ? "r" : x > z.a && x < z.b && zoomed ? "move" : "jump";
+    if (mode === "jump") { const w = zoomed ? z.b - z.a : 0.25; dnsSetFrac(x - w / 2, x + w / 2); const n = dnsFrac(); drag = { mode: "move", x0: x, a0: n.a, b0: n.b }; }
+    else drag = { mode, x0: x, a0: z.a, b0: z.b };
+    nav.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  nav.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const dx = pos(e) - drag.x0;
+    if (drag.mode === "move") dnsSetFrac(drag.a0 + dx, drag.b0 + dx);
+    else if (drag.mode === "l") dnsSetFrac(Math.min(drag.a0 + dx, drag.b0 - .001), drag.b0);
+    else dnsSetFrac(drag.a0, Math.max(drag.b0 + dx, drag.a0 + .001));
+  });
+  const stop = () => { drag = null; };
+  nav.addEventListener("pointerup", stop); nav.addEventListener("pointercancel", stop);
+  const zoomBy = k => { const z = dnsFrac(), c = (z.a + z.b) / 2, w = (z.b - z.a) * k; dnsSetFrac(c - w / 2, c + w / 2); };
+  const pan = k => { const z = dnsFrac(), w = z.b - z.a; dnsSetFrac(z.a + k * w, z.b + k * w); };
+  document.getElementById("dnsZin").onclick = () => zoomBy(0.5);
+  document.getElementById("dnsZout").onclick = () => zoomBy(2);
+  document.getElementById("dnsPanL").onclick = () => pan(-0.5);
+  document.getElementById("dnsPanR").onclick = () => pan(0.5);
+  document.getElementById("dnsReset").onclick = () => { dnsUnzoom(); dnsDraw(); };
+  document.getElementById("dnsChart").addEventListener("wheel", e => {                 // Ctrl + mouse wheel zooms around the pointer
+    if (!e.ctrlKey || !DNSD) return;
+    e.preventDefault(); const z = dnsFrac(), r = e.currentTarget.getBoundingClientRect(), f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
+    const w = (z.b - z.a) * (e.deltaY < 0 ? 0.7 : 1.4), c = z.a + (z.b - z.a) * f; dnsSetFrac(c - w * f, c + w * (1 - f));
+  }, { passive: false });
+  window.addEventListener("resize", () => dnsNavUpdate());
+})();
 
 // The last checks with the exact names asked, for the lookup type picked above the chart
 function dnsRecent(kn) {
@@ -1132,8 +1309,8 @@ function dnsRecent(kn) {
   const what = kn === "cached" ? "The cached lookup asks a test name the server should already know (after one warm-up query that is not timed)."
     : "The uncached lookup asks 3 made-up names under a test name, so the server cannot have them cached and must ask the internet. "
       + "A \"does not exist\" answer (NXDOMAIN) is expected and counts as a good answer.";
-  const res = r => r.fail >= 100 ? `<b style="color:#d92d20">no answer${r.rcode ? " (" + esc(r.rcode) + ")" : ""}</b>`
-    : r.fail > 0 ? `<span style="color:#f59e0b">${Math.round(r.fail)}% failed${r.rcode ? " (" + esc(r.rcode) + ")" : ""}</span>` : "answered";
+  const res = r => r.fail >= 100 ? `<b style="color:var(--bad)">no answer${r.rcode ? " (" + esc(r.rcode) + ")" : ""}</b>`
+    : r.fail > 0 ? `<span style="color:var(--amber)">${Math.round(r.fail)}% failed${r.rcode ? " (" + esc(r.rcode) + ")" : ""}</span>` : "answered";
   document.getElementById("dnsRecent").innerHTML = `<div class="sub"><b>Recent ${kn} checks</b>: ${what}</div>`
     + (rows.length ? `<div class="table-wrap" style="max-height:220px;overflow:auto"><table><thead><tr><th>Time</th><th>DNS server</th><th>Name(s) asked</th><th class="num">Avg</th><th>Result</th></tr></thead><tbody>`
       + rows.map(r => `<tr><td>${fmtDT(r.ts)}</td><td>${esc(r.name)}${r.name !== r.host ? ` <span class="sub">${esc(r.host)}</span>` : ""}</td>`
@@ -1147,7 +1324,7 @@ let dnsKeep = null;
 function dnsWindowOpts(keep) {
   if (keep === dnsKeep) return; dnsKeep = keep;
   const sel = document.getElementById("dnsWindow"), cur = +sel.value, max = keep * 1440;
-  const opts = [[60, "1 hour"], [360, "6 hours"], [1440, "24 hours"], [10080, "7 days"], [43200, "30 days"]].filter(o => o[0] < max);
+  const opts = [[60, "1 hour"], [180, "3 hours"], [360, "6 hours"], [1440, "24 hours"], [4320, "3 days"], [8640, "6 days"], [10080, "7 days"], [43200, "30 days"]].filter(o => o[0] < max);
   opts.push([max, `${keep} day${keep > 1 ? "s" : ""} (all kept)`]);
   sel.innerHTML = opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("");
   sel.value = String(opts.some(o => o[0] === cur) ? cur : Math.min(1440, max));
@@ -1163,8 +1340,13 @@ async function refreshDns() {
   if (!d.enabled) {
     tiles.innerHTML = `<div class="sub">DNS checks are off. Add DNS servers in <a href="/settings">Settings → DNS checks</a>.</div>`;
     document.getElementById("dnsRange").textContent = "";
+    dnsUnzoom();
     if (dnsChart) { dnsChart.data.datasets = []; dnsChart.update(); }
     return;
+  }
+  if (DNSZ.zoom) {                                               // the window moves on: keep the zoom inside it
+    const from = Math.max(DNSZ.zoom.from, d.from);
+    DNSZ.zoom = { from, to: Math.max(DNSZ.zoom.to, from + 300) }; dnsDetailSoon();
   }
   dnsDraw();
 }
@@ -1180,27 +1362,117 @@ function dnsTilesRender() {
     const sub = `${esc(r.host)} · ${other} ${o ? (o.fail >= 100 ? "no answer" : dnsMs(o.avg)) : "-"}`
       + (l && l.fail > 0 && l.rcode ? ` · ${esc(l.rcode)}` : "") + ` · failed ${r.stats[kn].fail ?? "-"}%`
       + (asked.length ? ` · last asked ${esc(asked[0])}${asked.length > 1 ? ` (+${asked.length - 1} more)` : ""}` : "");
-    return tile(`DNS · ${esc(r.name)} · ${kn}`, `<span style="color:${down ? "#d92d20" : hot ? "#f59e0b" : "inherit"}">${big}</span>`, sub);
+    return tile(`DNS · ${esc(r.name)} · ${kn}`, `<span style="color:${down ? "var(--bad)" : hot ? "var(--amber)" : "inherit"}">${big}</span>`, sub);
   }).join("");
   const rt = d.router || {}, what = "How full the router's memory of recent lookups is.";
   if (rt.cache_size_kib) {
     const pct = Math.round((rt.cache_used_kib || 0) * 100 / rt.cache_size_kib);
-    html += tile("Router DNS cache", `<span style="color:${pct >= 90 ? "#f59e0b" : "inherit"}">${pct}% full</span>`,
+    html += tile("Router DNS cache", `<span style="color:${pct >= 90 ? "var(--amber)" : "inherit"}">${pct}% full</span>`,
       `${what} ${((rt.cache_used_kib || 0) / 1024).toFixed(1)} of ${(rt.cache_size_kib / 1024).toFixed(1)} MB used`
       + (pct >= 90 ? " · nearly full: raise Cache Size in IP → DNS" : "")
       + ` · router asks ${esc([rt.servers, rt.dynamic_servers].filter(Boolean).join(", ") || "-")}`);
   } else if (rt.error) html += tile("Router DNS cache", "-", `${what} ${esc(rt.error)}`);
   document.getElementById("dnsTiles").innerHTML = html;
 }
-document.getElementById("dnsWindow").onchange = () => refreshDns().catch(console.error);
+document.getElementById("dnsWindow").onchange = () => { dnsUnzoom(); refreshDns().catch(console.error); };
 document.getElementById("dnsKind").onchange = dnsDraw;
 refreshDns().catch(console.error); every("dns", refreshDns);
+
+/* ---------- speed test ---------- */
+const ST = { data: null, chart: null, timer: null, busy: false };
+const stVal = (v, what) => v == null ? "-" : what === "ping" ? Math.round(v) + " ms" : fmtMbps(v);
+const stRole = r => r === "internal" ? "Internal" : "External";
+const stShort = s => s.length > 60 ? s.slice(0, 58) + "…" : s;
+function stTiles() {
+  const d = ST.data; if (!d) return;
+  document.getElementById("stTiles").innerHTML = d.servers.map(s => {
+    const l = s.latest;
+    const big = !l ? "not tested yet" : l.down == null ? `<span style="color:var(--bad)">✕ failed</span>`
+      : `↓ ${fmtMbps(l.down)}${l.up != null ? `<br>↑ ${fmtMbps(l.up)}` : ""}`;
+    const sub = !l ? "" : [l.error ? esc(l.error) : l.up == null ? "download only" : "", l.ping != null ? `connection time ${Math.round(l.ping)} ms` : "", fmtDT(l.ts),
+      l.bytes ? `used ${fmtMB(l.bytes / 1e6)}` : ""].filter(Boolean).join(" · ");
+    return tile(`${stRole(s.role)} · ${esc(s.name)}`, big, sub, `<div style="margin-top:8px"><button type="button" data-st="${esc(s.id)}" aria-label="Test ${esc(s.name)}">Test this server</button></div>`);
+  }).join("") + (["internal", "external"].filter(r => !d.servers.some(s => s.role === r)).map(r =>
+    tile(`${stRole(r)} server`, "not set", `Add one in <a href="/settings#speedtest">Settings → Speed test</a> to compare the two.`)).join(""));
+  stButtons();
+}
+function stButtons() {
+  document.querySelectorAll("[data-st]").forEach(b => b.disabled = ST.busy);
+  document.getElementById("stAll").disabled = ST.busy || !ST.data?.servers.length;
+}
+function stDraw() {
+  const d = ST.data; if (!d) return;
+  const what = document.getElementById("stWhat").value, long = d.to - d.from > 86400, unit = what === "ping" ? "ms" : "Mbps";
+  if (!ST.chart) ST.chart = new Chart(document.getElementById("stChart"), {
+    type: "line", data: { datasets: [] },
+    options: { maintainAspectRatio: false, animation: false, interaction: { mode: "nearest", axis: "x", intersect: false },
+      plugins: { legend: { labels: { filter: i => !i.text.endsWith("\u200b") } }, tooltip: { callbacks: {
+        title: items => items.length ? latFmt(items[0].parsed.x, true) : "",
+        label: c => c.raw.error ? `${c.dataset.server}: failed, ${stShort(c.raw.error)}` : `${c.dataset.server}: ${stVal(c.parsed.y, document.getElementById("stWhat").value)}` } } },
+      scales: { y: { beginAtZero: true, title: { display: true, text: "" } }, x: { type: "linear", ticks: { maxTicksLimit: 8 } } } } });
+  const ch = ST.chart;
+  ch.options.scales.y.title.text = unit;
+  ch.options.scales.x.min = d.from; ch.options.scales.x.max = d.to;
+  ch.options.scales.x.ticks.callback = v => d.to - d.from > 3 * 86400 ? new Date(v * 1000).toLocaleDateString([], { month: "short", day: "numeric", timeZone: TZ }) : latFmt(v, long);
+  let failed = false;
+  ch.data.datasets = d.servers.flatMap((s, i) => {
+    const col = DNS_COLORS[i], name = `${s.name} (${stRole(s.role).toLowerCase()})`, bad = p => p.error && p[what] == null;
+    const lost = s.series.filter(bad).map(p => ({ x: p.ts, y: 0, error: p.error })), pts = s.series.filter(p => p[what] != null || bad(p));
+    failed ||= lost.length > 0;
+    return [{ label: name, server: name, borderColor: col, backgroundColor: col, borderWidth: 2, tension: 0, pointRadius: pts.length > 120 ? 2 : 4, pointHoverRadius: 6, clip: 8,
+              data: pts.map(p => ({ x: p.ts, y: p[what] })) },
+            { label: name + "\u200b", server: name, showLine: false, borderColor: col, pointStyle: "crossRot", pointRadius: 6, pointHoverRadius: 8, pointBorderWidth: 2.5, clip: false, data: lost }];
+  });
+  ch.update();
+  document.getElementById("stKey").hidden = !failed;
+  const rows = d.servers.flatMap(s => s.series.map(p => ({ ...p, name: s.name, role: s.role }))).sort((a, b) => b.ts - a.ts).slice(0, 200);
+  document.getElementById("stRows").innerHTML = rows.length ? rows.map(p => `<tr><td>${fmtDT(p.ts)}</td><td>${esc(p.name)} <span class="sub">${stRole(p.role)}</span></td>
+    <td class="num">${stVal(p.down)}</td><td class="num">${stVal(p.up)}</td><td class="num">${stVal(p.ping, "ping")}</td><td>${p.error ? `<span style="color:var(--bad)">${esc(p.error)}</span>` : "ok"}</td></tr>`).join("")
+    : `<tr><td colspan="6" class="sub">No tests in this period yet.</td></tr>`;
+}
+async function refreshSpeed() {
+  ST.data = await getJSON("/api/speedtest?days=" + document.getElementById("stDays").value);
+  document.getElementById("stNext").textContent = ST.data.scheduled ? `next test ${fmtDT(ST.data.next)}` : "schedule is off";
+  stTiles(); stDraw();
+}
+async function stWatch() {                                          // follows a running test, whoever started it
+  clearTimeout(ST.timer);
+  let wait = 15000;
+  try {
+    const j = await getJSON("/api/speedtest/status"), was = ST.busy, el = document.getElementById("stState");
+    ST.busy = j.running;
+    if (j.running) {
+      wait = 700;
+      const s = ST.data?.servers.find(x => x.id === j.server);
+      el.textContent = `Testing ${s ? s.name : "…"}${j.total > 1 ? ` (${j.done + 1} of ${j.total})` : ""}: ${j.phase}${j.mbps != null ? ` ${fmtMbps(j.mbps)}` : "…"}`;
+    } else if (was) el.textContent = "Test finished.";
+    if (was && !j.running || j.running && ST.done !== j.done) await refreshSpeed();
+    ST.done = j.done; stButtons();
+  } catch (e) { console.error(e); }
+  ST.timer = setTimeout(stWatch, wait);
+}
+async function stStart(server) {
+  ST.busy = true; stButtons();
+  const el = document.getElementById("stState");
+  el.textContent = "Starting…";
+  try {
+    const r = await fetch("/api/speedtest/run", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ server }) });
+    if (r.status === 401) { location.href = "/login?next=/"; return; }
+    if (!r.ok) throw new Error((await r.json()).error || r.status);
+  } catch (e) { ST.busy = false; stButtons(); el.textContent = e.message; if (!/already/.test(e.message)) return; }
+  stWatch();
+}
+document.getElementById("stAll").onclick = () => stStart("all");
+document.getElementById("stTiles").onclick = e => { const id = e.target.dataset?.st; if (id) stStart(id); };
+document.getElementById("stWhat").onchange = stDraw;
+document.getElementById("stDays").onchange = () => refreshSpeed().catch(console.error);
+refreshSpeed().catch(console.error).then(stWatch); every("speed", refreshSpeed);
 
 /* ---------- who is using bandwidth right now ---------- */
 const NOW = { w: "now" };
 function renderNow(r) {
   const wanTot = r.wan.rx_mbps + r.wan.tx_mbps, mbps = v => v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2);
-  document.getElementById("nowTotals").textContent = `Internet: ↓ ${mbps(r.wan.rx_mbps)} Mbps  ↑ ${mbps(r.wan.tx_mbps)} Mbps` + (r.idle_online ? ` · ${r.idle_online} connected device${r.idle_online > 1 ? "s" : ""} idle` : "");
+  document.getElementById("nowTotals").textContent = `Internet${r.window > 60 ? ", average" : ""}: ↓ ${mbps(r.wan.rx_mbps)} Mbps  ↑ ${mbps(r.wan.tx_mbps)} Mbps` + (r.idle_online ? ` · ${r.idle_online} connected device${r.idle_online > 1 ? "s" : ""} idle` : "");
   const row = (name, color, rx, tx, cls = "") => {
     const tot = rx + tx, share = wanTot > 0 ? tot * 100 / wanTot : 0;
     return `<div class="row ${cls}"><span class="dev" style="--c:${color}"><span class="dot"></span>${name}</span>
@@ -1208,11 +1480,11 @@ function renderNow(r) {
       <span class="nums">↓ <b>${mbps(rx)}</b> · ↑ <b>${mbps(tx)}</b> Mbps</span><span class="pct">${share >= 1 ? share.toFixed(0) : share > 0 ? "<1" : "0"}%</span></div>`;
   };
   let html = r.devices.map((d, i) => row(`${esc(d.name)}${d.online ? "" : ' <span class="sub">(left)</span>'}`, PALETTE_BW[d.color_index % 10], d.rx_mbps, d.tx_mbps, i === 0 && wanTot > 0.2 ? "top" : "")).join("");
-  if (r.other.rx_mbps + r.other.tx_mbps >= 0.05) html += row("Other (wired devices, router itself)", "#8c95a9", r.other.rx_mbps, r.other.tx_mbps, "other");
-  document.getElementById("nowRows").innerHTML = html || '<div class="sub" style="padding:10px 4px">No device is using noticeable bandwidth right now.</div>';
+  if (r.other.rx_mbps + r.other.tx_mbps >= 0.05) html += row("Other (wired devices, router itself)", css("--muted"), r.other.rx_mbps, r.other.tx_mbps, "other");
+  document.getElementById("nowRows").innerHTML = html || `<div class="sub" style="padding:10px 4px">No device used noticeable bandwidth ${r.window > 60 ? "in this time" : "right now"}.</div>`;
   document.getElementById("nowStamp").textContent = "— updated " + new Date().toLocaleTimeString([], {timeZone: TZ});
 }
-const PALETTE_BW = ["#4363d8","#e6194b","#3cb44b","#f58231","#911eb4","#00a6a6","#c9a227","#f032e6","#808000","#795548"];
+const PALETTE_BW = Array.from({ length: 10 }, (_, i) => getComputedStyle(document.documentElement).getPropertyValue("--s" + (i + 1)).trim());
 async function refreshNow() { try { renderNow(await getJSON("/api/now?window=" + NOW.w)); } catch (e) { console.error(e); } }
 document.getElementById("nowTabs").onclick = e => {
   const w = e.target.dataset.w; if (!w) return;
@@ -1220,41 +1492,87 @@ document.getElementById("nowTabs").onclick = e => {
 };
 
 /* ---------- internet quality score ---------- */
-const Q = { d: 7 };
-const qColor = s => s >= 90 ? "#22a06b" : s >= 80 ? "#3aa0a0" : s >= 70 ? "#f59e0b" : s >= 60 ? "#f58231" : "#d92d20";
+const Q = { d: 0, series: [] };
+const qColor = s => s >= 80 ? "var(--ok)" : s >= 60 ? "var(--amber)" : "var(--bad)";
+const Q_WORD = { A: "Excellent", B: "Good", C: "Fair", D: "Poor", F: "Bad" };
+const Q_SPAN = { 0: "today", 1: "in the last 24 hours", 7: "in the last 7 days", 30: "in the last 30 days" };
+const Q_BEFORE = { 0: "yesterday until this time", 1: "the 24 hours before", 7: "the 7 days before", 30: "the 30 days before" };
+const qMins = m => m >= 60 ? (m / 60).toFixed(1) + " h" : m >= 1 || !m ? Math.round(m) + " min" : "under 1 min";
+// one row per measure, all on the same hours (or days); val = bar height, show = text
+const Q_LANES = [
+  { name: "Score", score: true, val: q => q.score, show: v => v + "/100" },
+  { name: "Ping", color: "var(--accent)", val: q => q.avg_ms, show: v => v + " ms", total: t => t.avg_ms, note: "average" },
+  { name: "Jitter", color: "var(--accent2)", val: q => q.jitter_ms, show: v => v + " ms", total: t => t.jitter_ms, note: "average" },
+  { name: "Packet loss", color: "var(--amber)", val: q => q.loss_pct, show: v => v + "%", total: t => t.loss_pct, note: "average" },
+  { name: "Downtime", color: "var(--bad)", val: q => q.down_minutes, show: qMins, total: t => t.down_minutes, note: "in total" },
+];
+const qTip = document.createElement("div");
+qTip.className = "du-tip"; qTip.hidden = true; document.body.append(qTip);
 async function refreshQuality() {
+  const want = Q.d, $q = id => document.getElementById(id);
   try {
-    const r = await getJSON("/api/quality?days=" + Q.d), empty = document.getElementById("qEmpty"), body = document.getElementById("qBody");
-    document.getElementById("qHost").textContent = r.enabled ? `— pinging ${r.host}` : "";
+    const r = await getJSON("/api/quality?days=" + want), empty = $q("qEmpty"), body = $q("qBody");
+    if (want !== Q.d) return;                                    // another tab was picked meanwhile
+    $q("qHost").textContent = r.enabled ? `— pinging ${r.host}` : "";
     if (!r.enabled || !r.total) {
       empty.hidden = false; body.hidden = true;
-      empty.textContent = r.enabled ? "No ping data yet. The score appears after a few minutes of checks." : "Set an internet address to ping in Settings → Latency targets to see the quality score.";
+      empty.textContent = r.enabled ? "No ping data for this period yet. The score appears after a few minutes of checks." : "Set an internet address to ping in Settings → Latency targets to see the quality score.";
       return;
     }
     empty.hidden = true; body.hidden = false;
-    const t = r.total, col = qColor(t.score), ring = document.getElementById("qRing");
-    ring.style.setProperty("--p", t.score); ring.style.setProperty("--c", col);
-    document.getElementById("qScore").textContent = t.score;
-    document.getElementById("qGrade").textContent = "Grade " + t.grade;
-    const part = (name, pts, max, val) => `<div class="q-part"><div class="top"><b>${name}</b><span>${val} · ${pts}/${max}</span></div>
-      <div class="meter"><i class="${pts / max < .5 ? "hot" : pts / max < .8 ? "mid" : ""}" style="width:${pts / max * 100}%"></i></div></div>`;
-    document.getElementById("qParts").innerHTML =
-      part("Availability", t.points.availability, 50, t.availability_pct + "% up") + part("Packet loss", t.points.loss, 20, (t.loss_pct ?? "-") + "% lost") +
-      part("Latency", t.points.latency, 20, (t.avg_ms ?? "-") + " ms avg") + part("Jitter", t.points.jitter, 10, (t.jitter_ms ?? "-") + " ms");
-    const dm = t.down_minutes;
-    document.getElementById("qFacts").innerHTML = `
-      <div><span>Uptime</span><b>${t.availability_pct}%</b></div><div><span>Downtime</span><b>${dm >= 60 ? (dm / 60).toFixed(1) + " h" : Math.round(dm) + " min"}</b></div>
-      <div><span>Average ping</span><b>${t.avg_ms ?? "-"} ms</b></div><div><span>Slowest 5%</span><b>${t.p95_ms ?? "-"} ms</b></div>
-      <div><span>Router outages</span><b>${r.router_outages}</b></div><div><span>Checks counted</span><b>${t.checks.toLocaleString()}</b></div>`;
-    document.getElementById("qBars").innerHTML = r.series.map(b => b.q
-      ? `<div style="height:${Math.max(6, b.q.score)}%;background:${qColor(b.q.score)}" title="${b.label} — ${b.q.score}/100 (${b.q.grade}) · ${b.q.availability_pct}% up · ${b.q.avg_ms ?? "-"} ms"></div>`
-      : `<div style="height:6%" title="${b.label} — no data"></div>`).join("");
-    const every = r.series.length > 24 ? 3 : r.series.length > 12 ? 2 : 1;       // keep the labels from crowding
-    document.getElementById("qLabels").innerHTML = r.series.map((b, i) => `<span>${i % every === 0 ? (Q.d === 1 ? b.label.slice(0, 2) : b.label.split(" ")[Q.d === 7 ? 0 : 1]) : ""}</span>`).join("");
-    document.getElementById("qBarsNote").textContent = Q.d === 1 ? "Each bar is one hour (hover for details)." : "Each bar is one day (hover for details).";
-    document.getElementById("qSince").textContent = r.since ? "data since " + new Date(r.since * 1000).toLocaleDateString([], { day: "numeric", month: "short", timeZone: TZ }) : "";
+    const t = r.total, n = r.series.length, hourly = want < 2, ring = $q("qRing"), clock = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", timeZone: TZ });
+    Q.series = r.series;
+    ring.style.setProperty("--p", t.score); ring.style.setProperty("--c", qColor(t.score));
+    $q("qScore").textContent = t.score; $q("qGrade").textContent = "Grade " + t.grade;
+    $q("qVerdict").textContent = `${Q_WORD[t.grade]} ${Q_SPAN[want]}: ${t.down_minutes ? "offline for " + qMins(t.down_minutes) : "no downtime"}, ${t.avg_ms ?? "-"} ms average ping`;
+    const diff = r.before ? t.score - r.before.score : null;
+    $q("qCompare").textContent = diff === null ? "" : diff ? `${diff > 0 ? "▲" : "▼"} ${Math.abs(diff)} point${Math.abs(diff) === 1 ? "" : "s"} ${diff > 0 ? "better" : "worse"} than ${Q_BEFORE[want]} (${r.before.score})` : `Same score as ${Q_BEFORE[want]}`;
+    const items = (r.events || []).slice(-4).reverse().map(e => ["var(--bad)", `No internet ${clock(e.start)} – ${e.ongoing ? "now" : clock(e.end)} (${qMins(e.seconds / 60)})`]);
+    if ((r.events || []).length > 4) items.push(["var(--bad)", `and ${r.events.length - 4} more earlier`]);
+    if (r.router_outages) items.push(["var(--amber)", `Router did not answer ${r.router_outages} time${r.router_outages === 1 ? "" : "s"}`]);
+    const weak = r.series.filter(b => b.q).sort((a, b) => a.q.score - b.q.score)[0];
+    if (weak) items.push(weak.q.score >= 90 ? ["var(--ok)", `Every ${hourly ? "hour" : "day"} scored 90 or more`]
+      : [qColor(weak.q.score), `Weakest ${hourly ? "hour" : "day"}: ${weak.label}, score ${weak.q.score}`]);
+    $q("qEvents").innerHTML = items.map(([c, x]) => `<li style="--c:${c}"><span class="dot"></span>${esc(x)}</li>`).join("");
+    const card = (name, big, small, pts, max) => { const f = pts / max;
+      return `<div class="q-card"><div class="top"><span>${name}</span><span>${pts}/${max} points</span></div><b>${big}</b><span class="sub">${small}</span>
+        <div class="meter"><i class="${f < .5 ? "hot" : f < .8 ? "mid" : ""}" style="width:${f * 100}%"></i></div></div>`; };
+    $q("qCards").innerHTML = card("Availability", t.availability_pct + "%", t.down_minutes ? qMins(t.down_minutes) + " offline" : "always online", t.points.availability, 50)
+      + card("Packet loss", (t.loss_pct ?? "-") + "%", "of the pings while online", t.points.loss, 20)
+      + card("Ping", (t.avg_ms ?? "-") + " ms", `slowest 5% took ${t.p95_ms ?? "-"} ms or more`, t.points.latency, 20)
+      + card("Jitter", (t.jitter_ms ?? "-") + " ms", `${t.checks.toLocaleString()} checks`, t.points.jitter, 10);
+    const lanes = $q("qLanes");
+    lanes.style.setProperty("--n", n); lanes.classList.toggle("few", n <= 7);
+    lanes.innerHTML = Q_LANES.map(l => {
+      const vals = r.series.map(b => b.q ? l.val(b.q) : null), max = Math.max(...vals.map(v => v || 0)) || 1, at = vals.indexOf(max);
+      const cells = vals.map((v, i) => {
+        if (l.score) return `<i class="du-cell${v === null ? "" : " has"}" data-i="${i}" style="--c:${qColor(v)}"><span>${v ?? ""}</span></i>`;
+        return `<i class="du-cell" data-i="${i}">${v ? `<u style="height:${Math.max(3, v / max * 100).toFixed(1)}%">${i === at ? `<em class="${i < 2 ? "l" : i > n - 3 ? "r" : ""}">${l.show(v)}</em>` : ""}</u>` : ""}</i>`;
+      }).join("");
+      const tot = l.score ? t.score : l.total(t);
+      return `<div class="du-row" style="--c:${l.color || "var(--muted)"}"><span class="dev"><span class="nm">${l.name}</span></span>
+        <div class="du-days ${l.score ? "q-scores" : "du-bars"}">${cells}</div><span class="du-total"><b>${tot == null ? "-" : l.show(tot)}</b><span class="sub">${l.score ? "grade " + t.grade : l.note}</span></span></div>`;
+    }).join("") + `<div class="du-row axis"><span></span><div class="du-days">${r.series.map(b => { const p = b.label.split(" ");
+      return `<i>${hourly ? b.label.slice(0, 2) : +p[1]}${hourly ? "" : `<small>${esc(p[0].slice(0, 2))}</small>`}</i>`; }).join("")}</div><span></span></div>`;
+    $q("qSince").textContent = r.since ? "data since " + new Date(r.since * 1000).toLocaleDateString([], { day: "numeric", month: "short", timeZone: TZ }) : "";
   } catch (e) { console.error(e); }
 }
+const qOff = () => { qTip.hidden = true; document.querySelectorAll("#qLanes .day-on").forEach(c => c.classList.remove("day-on")); };
+document.getElementById("qLanes").addEventListener("pointerover", e => {
+  const cell = e.target.closest(".du-cell"); qOff();
+  if (!cell) return;
+  const i = +cell.dataset.i, b = Q.series[i], q = b.q;
+  document.querySelectorAll(`#qLanes .du-days > :nth-child(${i + 1})`).forEach(c => c.classList.add("day-on"));
+  qTip.innerHTML = `<div class="sub">${esc(b.label)}</div>` + (q ? `<b>${q.score}/100 · ${Q_WORD[q.grade]}</b>
+    <div>Ping ${q.avg_ms ?? "-"} ms, jitter ${q.jitter_ms ?? "-"} ms</div><div>${q.loss_pct ?? "-"}% packets lost</div><div>${q.down_minutes ? qMins(q.down_minutes) + " offline" : "No downtime"}</div>`
+    : `<div>${b.future ? "Not yet" : "No data"}</div>`);
+  qTip.hidden = false;
+  const c = cell.getBoundingClientRect(), t = qTip.getBoundingClientRect();
+  qTip.style.left = Math.min(Math.max(8, c.left + c.width / 2 - t.width / 2), document.documentElement.clientWidth - t.width - 8) + "px";
+  qTip.style.top = (c.top - t.height - 8 < 8 ? c.bottom + 8 : c.top - t.height - 8) + "px";
+});
+document.getElementById("qLanes").addEventListener("pointerleave", qOff);
+addEventListener("scroll", qOff, { passive: true });
 document.getElementById("qTabs").onclick = e => {
   const d = e.target.dataset.d; if (!d) return;
   Q.d = +d; document.querySelectorAll("#qTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshQuality();
@@ -1296,7 +1614,7 @@ async function refreshIfaces() {
     document.getElementById("ifCard").hidden = !w.length;
     if (w.length && !ifCharts.length) refreshIfChart();
     document.getElementById("ifGrid").innerHTML = w.map(i => tile(esc(i.name),
-      !i.admin_up ? "disabled" : i.up ? '<span style="color:var(--ok)">▲ UP</span>' : '<span style="color:#d92d20">▼ DOWN</span>',
+      !i.admin_up ? "disabled" : i.up ? '<span style="color:var(--ok)">▲ UP</span>' : '<span style="color:var(--bad)">▼ DOWN</span>',
       esc(i.type) + (i.comment ? " · " + esc(i.comment) : "") + (i.since ? " · since " + fmtDT(i.since) : ""),
       ifOutages(i.events))).join("");
     document.getElementById("ifStamp").textContent = j.error ? "(router read failed)" : "";
@@ -1305,7 +1623,7 @@ async function refreshIfaces() {
 
 /* ---------- Interfaces & tunnels: mirrored chart (download above zero, upload below), one panel per interface or all combined ---------- */
 let ifCharts = [], ifKey = "", ifPicked = "__panels", ifRecs = [];
-const IF_COLORS = [css("--accent"), "#e6194b", "#22a06b", "#f58231", "#911eb4", "#00a6a6", "#c9a227", "#f032e6"];
+const IF_COLORS = [css("--s1"), css("--s2"), css("--s3"), css("--s4"), css("--s5"), css("--s6"), css("--s7"), css("--s8")];
 
 // red band wherever the interface was down
 const ifDownBands = { id: "ifDownBands", beforeDatasetsDraw(chart) {
@@ -1331,7 +1649,7 @@ const ifNumbers = { id: "ifNumbers", afterDatasetsDraw(chart) {
     ctx.fillStyle = ds.borderColor;
     const put = (i, text, al) => { ctx.textAlign = al;
       const px = Math.min(Math.max(pts[i].x, a.left + 36), a.right - (al === "right" ? 0 : 36));
-      ctx.fillText(text, px, neg ? Math.min(pts[i].y + 14, a.bottom - 3) : Math.max(pts[i].y - 6, a.top + 10)); };
+      haloText(ctx, text, px, neg ? Math.min(pts[i].y + 14, a.bottom - 3) : Math.max(pts[i].y - 6, a.top + 10)); };
     const pv = ds.pk || vals;                                       // highest single-sample speed in each point (falls back to the average)
     let pk = li; pv.forEach((v, i) => { if (v != null && v > pv[pk]) pk = i; });
     if (o.all) { const step = Math.max(1, Math.ceil(vals.length / 12));
@@ -1357,7 +1675,7 @@ const ifOptions = (y, plug) => ({ maintainAspectRatio: false, animation: false, 
 const ifHead = (name, d, bucket) => {
   const i = d.up.length - 1, isUp = i < 0 || d.up[i], downN = d.up.filter(u => !u).length;
   const pk = a => a.reduce((m, v) => v != null && v > m ? v : m, 0), last = a => { let k = a.length - 1; while (k >= 0 && a[k] == null) k--; return k < 0 ? 0 : a[k]; };
-  return `<b>${esc(name)}</b> <span style="color:${isUp ? "var(--ok)" : "#d92d20"};font-weight:600">${isUp ? "▲ UP" : "▼ DOWN"}</span>
+  return `<b>${esc(name)}</b> <span style="color:${isUp ? "var(--ok)" : "var(--bad)"};font-weight:600">${isUp ? "▲ UP" : "▼ DOWN"}</span>
     <span style="color:var(--accent)">↓ ${fmtMbps(last(d.rx))}</span> <span style="color:var(--up)">↑ ${fmtMbps(last(d.tx))}</span>
     <span class="sub">peak ↓ ${fmtMbps(pk(d.pkrx))} · ↑ ${fmtMbps(pk(d.pktx))}${downN ? " · down " + fmtDur(downN * bucket) : ""}</span>`;
 };

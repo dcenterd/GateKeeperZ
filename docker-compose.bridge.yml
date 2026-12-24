@@ -1,0 +1,8 @@
+# Alternative without host networking:  docker compose -f docker-compose.yml -f docker-compose.bridge.yml up -d
+# See "Network" in DOCKER.md for what changes. Needs Docker Compose 2.24 or newer.
+services:
+  gatekeeperz:
+    network_mode: !reset null
+    ports:
+      - "${WEB_PORT:-8080}:${WEB_PORT:-8080}/tcp"
+      - "${MT_NETFLOW_PORT:-2055}:${MT_NETFLOW_PORT:-2055}/udp"

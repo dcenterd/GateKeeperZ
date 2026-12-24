@@ -7,15 +7,17 @@ set -eu
 cd "$(dirname "$0")"
 VERSION="${VERSION:-$(date +%Y.%m.%d)}"
 NAME="gatekeeperz-$VERSION"
-FILES="mikrotik_usage.py index.html devices.html history.html database.html settings.html login.html style.css common.js chart-hover.js tz.js check_today.py install.sh uninstall.sh INSTALL.md"
+FILES="mikrotik_usage.py check_today.py requirements.txt install.sh uninstall.sh INSTALL.md README.md DOCKER.md Dockerfile constraints.txt docker-compose.yml docker-compose.bridge.yml .dockerignore .env.example"
 
-python3 -m py_compile mikrotik_usage.py && rm -rf __pycache__
+python3 -m compileall -q mikrotik_usage.py gatekeeperz
+find . -name __pycache__ -type d -prune -exec rm -rf {} +
 sh -n install.sh && sh -n uninstall.sh
 
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 mkdir -p "$STAGE/$NAME" dist
 for f in $FILES; do cp -p "$f" "$STAGE/$NAME/"; done
+cp -Rp gatekeeperz "$STAGE/$NAME/"
 echo "$VERSION" > "$STAGE/$NAME/VERSION"
 chmod 755 "$STAGE/$NAME/install.sh" "$STAGE/$NAME/uninstall.sh"
 tar -C "$STAGE" --owner=0 --group=0 -czf "dist/$NAME.tar.gz" "$NAME"

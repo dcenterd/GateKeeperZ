@@ -3,30 +3,28 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Database · GATEKEEPERZ</title>
+<title>Database · GateKeeperZ</title>
 <link rel="stylesheet" href="/style.css">
 <script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <style>
   .scroll { max-height:460px; overflow:auto; border:1px solid var(--border); border-radius:10px; margin-top:10px; }
   .scroll table th { position:sticky; top:0; background:var(--card); }
-  .danger { background:#d92d20; border-color:#d92d20; color:#fff; font-weight:600; }
-  .danger:hover:not(:disabled) { background:#b42318; border-color:#b42318; }
-  .msg { margin-top:12px; padding:10px 14px; border-radius:10px; font-size:.9rem; }
-  .msg.ok { background:#22a06b1f; color:var(--ok); }
-  .msg.err { background:#d92d201f; color:#d92d20; }
+  .danger { background:var(--bad); border-color:var(--bad); color:#fff; font-weight:600; }
+  .danger:hover:not(:disabled) { filter:brightness(1.08); border-color:var(--bad); }
   td.mono { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.82rem; }
   input[type=password] { font:inherit; font-size:.88rem; padding:7px 11px; border-radius:9px; border:1px solid var(--border); background:var(--card); color:var(--text); }
 </style>
 <script src="/tz.js"></script>
 </head>
-<body>
+<body class="shell">
 <header class="topbar">
-  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <div class="brand"><span class="logo"></span><span class="name">GateKeeperZ</span></div>
   <nav>
     <a href="/">WAN usage</a>
     <a href="/devices">Wi-Fi devices</a>
     <a href="/history">History</a>
     <a href="/database" class="active">Database</a>
+    <a href="/map">System map</a>
     <a href="/settings">Settings</a>
   </nav>
   <span class="sub" id="info"></span>
@@ -34,6 +32,7 @@
 </header>
 
 <main>
+  <header class="page-head"><div><h1>Database</h1><p>What is stored, how much space it takes, and how to free some.</p></div></header>
   <section class="tiles" id="tiles"></section>
 
   <section class="card">

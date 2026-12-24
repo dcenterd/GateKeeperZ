@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>System map · GateKeeperZ</title>
+<link rel="stylesheet" href="/style.css">
+<script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
+<style>
+  .flows { display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:14px 28px; margin-top:12px; }
+  .flows h3 { margin:0 0 4px; }
+  .flows ol { margin:0 0 8px; padding-left:20px; font-size:.88rem; }
+  .flows li { margin:2px 0; }
+  .flows li::marker { color:var(--muted); }
+  button.on { border-color:var(--accent); background:var(--accent-soft); }
+  .map-scroll { overflow-x:auto; margin-top:6px; }
+  #map { display:block; width:100%; min-width:1080px; height:auto; }
+  #map text { font-family:inherit; fill:var(--text); }
+  #map .box rect { fill:var(--bg); stroke:var(--border); }
+  #map .box text { font-size:12px; font-weight:650; }
+  #map .main path { fill:none; stroke:var(--muted); stroke-width:1.4; opacity:.75; }
+  #map .main text { font-size:10.5px; fill:var(--muted); text-anchor:middle; }
+  #map .node { cursor:pointer; }
+  #map .node rect { fill:var(--card); stroke:var(--border); transition:fill .5s, stroke .5s; }
+  #map .node text { font-size:12px; transition:fill .5s; }
+  #map .node .sign { font-weight:800; text-anchor:middle; }
+  #map .node:hover rect { stroke:var(--muted); }
+  #map .node:focus { outline:none; }
+  #map .node:focus-visible rect { stroke:var(--accent); stroke-width:2.5; }
+  #map .node.none text { fill:var(--muted); }
+  #map .node.static rect { stroke-dasharray:3 3; stroke:var(--muted); }
+  #map .node.active rect { fill:var(--accent); stroke:var(--accent); transition:none; }
+  #map .node.active text { fill:var(--on-accent); transition:none; }
+  #map .node.affected rect { stroke:var(--amber); stroke-width:1.6; }
+  #map .node.affected .sign { fill:var(--amber); }
+  #map .node.failed rect { stroke:var(--bad); stroke-width:2; fill:color-mix(in srgb, var(--bad) 14%, var(--card)); }
+  #map .node.failed .sign, #map .node.failed text { fill:var(--bad); }
+  #map .node.picked rect { stroke:var(--text); stroke-width:2; }
+  #map.focus .node:not(.near) { opacity:.28; }
+  #map.focus .main { opacity:.22; }
+  #map .links path { fill:none; stroke:var(--accent); stroke-width:1.7; }
+  #map .links path.in { stroke:var(--up); }
+  #map .links path.unseen { stroke-dasharray:4 4; opacity:.75; }
+  #map .links path.shared { opacity:.4; stroke-width:1; }
+  #map .links path.pulse { stroke-width:2.2; animation:fade 1.8s ease-out forwards; }
+  #map .links path.pulse.bad { stroke:var(--bad); }
+  @keyframes fade { 0%, 35% { opacity:.95; } 100% { opacity:0; } }
+  .key { display:flex; flex-wrap:wrap; gap:4px 18px; font-size:.82rem; color:var(--muted); margin-top:8px; }
+  .key span { display:inline-flex; align-items:center; gap:6px; }
+  .key i { width:16px; height:11px; border-radius:3px; border:1.5px solid var(--border); background:var(--card); flex:none; }
+  .key i.active { background:var(--accent); border-color:var(--accent); }
+  .key i.affected { border-color:var(--amber); }
+  .key i.failed { border-color:var(--bad); background:color-mix(in srgb, var(--bad) 14%, var(--card)); }
+  .key i.static { border-style:dashed; border-color:var(--muted); }
+  .key i.line { height:0; border:0; border-top:2px solid var(--accent); border-radius:0; background:none; }
+  .key i.line.in { border-color:var(--up); }
+  .key i.line.unseen { border-top-style:dashed; }
+  .state-failed { color:var(--bad); font-weight:600; } .state-affected { color:var(--amber); font-weight:600; } .state-active { color:var(--accent); font-weight:600; }
+  .sides { display:grid; grid-template-columns:repeat(auto-fit, minmax(320px, 1fr)); gap:6px 28px; margin-top:8px; }
+  .sides h3 { margin:8px 0 2px; }
+  .sides ul { list-style:none; margin:0; padding:0; }
+  .sides li { padding:6px 0; border-bottom:1px solid var(--border); font-size:.87rem; }
+  .sides li .sub { display:block; font-size:.8rem; overflow-wrap:anywhere; }
+  button.link { padding:0; border:0; background:none; color:var(--accent); font-weight:600; font-size:inherit; text-align:left; }
+  button.link:hover { text-decoration:underline; }
+  code { font-family:ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.92em; }
+  #traceRows tr.row { cursor:pointer; }
+  #traceRows tr.row.open td { background:var(--accent-soft); }
+  #traceRows td.chain { padding:10px 12px 14px; white-space:normal; }
+  .chain table { width:100%; }
+  .chain td { vertical-align:top; }
+  .chain .call { padding-left:calc(var(--d) * 18px + 8px); }
+  .bar { position:relative; height:8px; min-width:140px; margin-top:6px; background:var(--hover); border-radius:2px; }
+  .bar i { position:absolute; top:0; bottom:0; min-width:2px; border-radius:2px; background:var(--accent); }
+  .bar i.bad { background:var(--bad); }
+  @media (max-width:700px) { .bar { min-width:60px; } .chain .call { padding-left:calc(var(--d) * 9px + 4px); } }
+  @media (prefers-reduced-motion: reduce) { #map .node rect, #map .node text { transition:none; } #map .links path.pulse { animation:none; } }
+</style>
+<script src="/tz.js"></script>
+</head>
+<body class="shell">
+<header class="topbar">
+  <div class="brand"><span class="logo"></span><span class="name">GateKeeperZ</span></div>
+  <nav>
+    <a href="/">WAN usage</a>
+    <a href="/devices">Wi-Fi devices</a>
+    <a href="/history">History</a>
+    <a href="/database">Database</a>
+    <a href="/map" class="active">System map</a>
+    <a href="/settings">Settings</a>
+  </nav>
+  <span class="sub" id="info"></span>
+  <span id="authlink"></span>
+</header>
+
+<main>
+  <header class="page-head"><div><h1>System map</h1><p>The parts of this program, how they are connected, and what they are doing right now.</p></div></header>
+  <div class="banner" id="notice" role="status" hidden style="margin:0"></div>
+
+  <section class="card">
+    <h2>How it works</h2>
+    <div class="sub">Three things happen all the time. Highlight one to follow it on the map.</div>
+    <div class="flows" id="flows"></div>
+  </section>
+
+  <section class="card" id="mapCard">
+    <h2>Map</h2>
+    <div class="sub">Each small box is one file of the program. Arrows point from the one that asks to the one that answers. The grey arrows are the main connections; select a box to see all of its own.</div>
+    <div class="controls">
+      <span id="counts" class="sub"></span>
+      <span class="spacer"></span>
+      <label class="inline"><input type="checkbox" id="shared"> Show live lines to the shared core</label>
+      <button id="clear" hidden>Clear highlight</button>
+      <button id="pause">Pause</button>
+    </div>
+    <div class="map-scroll"><svg id="map" viewBox="0 0 1270 812" role="group" aria-label="Map of the program's modules"></svg></div>
+    <div class="key">
+      <span><i class="active"></i>Active now</span><span><i></i>Idle</span><span><i class="affected"></i>! Stopped by a failure in another module</span>
+      <span><i class="failed"></i>× Last call failed here</span><span><i class="static"></i>Has no calls to record</span>
+      <span><i class="line"></i>It calls</span><span><i class="line in"></i>Calls it</span><span><i class="line unseen"></i>Connected, but not recorded</span>
+    </div>
+  </section>
+
+  <section class="card" id="moduleCard" data-toc="Module details">
+    <h2 id="mName">Module details</h2>
+    <div id="mBody"><div class="sub">Select a box on the map to see what it does, what it calls and what calls it.</div></div>
+  </section>
+
+  <section class="card" id="traceCard">
+    <h2>Traces</h2>
+    <div class="sub">One line for each round of a background worker and each page request. Open a line to follow its calls in order.</div>
+    <div class="controls">
+      <label class="inline">Module <select id="fModule"><option value="">All</option></select></label>
+      <label class="inline">Started by <select id="fKind"><option value="">Anything</option><option value="worker">Background workers</option><option value="request">Page requests</option><option value="other">Start-up and other</option></select></label>
+      <label class="inline"><input type="checkbox" id="fErr"> Only errors</label>
+      <span class="spacer"></span><span class="sub" id="held" role="status"></span>
+    </div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Time</th><th>Started by</th><th class="num">Calls</th><th class="num">Took</th><th>Result</th></tr></thead>
+      <tbody id="traceRows"></tbody>
+    </table></div>
+    <div class="controls"><button id="more" hidden>Show more</button></div>
+  </section>
+
+  <section class="card">
+    <h2>What is not recorded</h2>
+    <div class="sub">
+      <p>Calls inside one file are left out, except the important ones such as pings, DNS tests and sending a message. A few tiny helpers that run once per row of a long list are left out to keep the pages fast. Values that one module reads straight from another's memory are not calls either; those connections are dashed.</p>
+      <p>This page's own requests are left out. Arguments, results and error texts are never kept, because they can hold passwords: a failure shows its type and the line it came from.</p>
+      <p>Traces are held in memory only: the last 12 rounds of each worker and the last 6 requests per address. A restart clears them. <code>MT_TRACE=0</code> switches the recording off.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const fmtN = n => Number(n).toLocaleString("en-US");
+const fmtMs = ms => ms >= 10000 ? (ms / 1000).toFixed(1) + " s" : ms >= 1000 ? (ms / 1000).toFixed(2) + " s" : ms >= 10 ? Math.round(ms) + " ms" : ms >= .1 ? ms.toFixed(1) + " ms" : "< 0.1 ms";
+const SVG = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent, text) => { const e = document.createElementNS(SVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; parent?.append(e); return e; };
+async function getJSON(url) {
+  const r = await fetch(url, { cache: "no-store" });
+  if (r.status === 401) { location.href = "/login?next=/map"; throw new Error("login required"); }
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.status);
+  return j;
+}
+
+/* ---------- the drawing: where each group goes ---------- */
+const ROW = 27, HEAD = 30, NODE_H = 23;
+const BOX = {                                        // x, y, width, columns of nodes
+  start: [186, 8, 412, 3], access: [186, 100, 168, 1], routes: [186, 250, 168, 1], services: [430, 100, 168, 1], notifications: [430, 510, 168, 1],
+  monitors: [674, 100, 168, 1], netflow: [674, 420, 168, 1], router: [918, 100, 150, 1], mikrotik: [1142, 100, 120, 1], internet: [1142, 420, 120, 1],
+  core: [186, 712, 882, 5], files: [1142, 712, 120, 1],
+};
+const MAIN = {                                       // path and label position; "|" starts a new line
+  "people>access": ["M112 150H184", 149, 144, "page|requests"], "access>routes": ["M270 216V248", 318, 237], "start>monitors": ["M598 40H758V98", 680, 33],
+  "routes>services": ["M354 300H428", 391, 294, "asks for|totals"], "services>netflow": ["M598 350H636V450H672", 626, 343, "site owners"], "notifications>services": ["M514 510V380", 551, 448],
+  "notifications>monitors": ["M598 560H654V270H672", 627, 576, "connection|checks", 1], "notifications>people": ["M430 660H114", 270, 654], "monitors>router": ["M842 180H916", 879, 174, "asks for|readings"],
+  "netflow>router": ["M842 450H960V326", 900, 444], "router>mikrotik": ["M1068 150H1140", 1104, 144, "SNMP,|REST"], "mikrotik>netflow": ["M1200 216V372H758V418", 1050, 366],
+  "monitors>internet": ["M842 280H880V343H1122V470H1140", 1010, 338], "netflow>internet": ["M842 520H1140", 1000, 514], "core>files": ["M1068 758H1140", 1104, 752],
+};
+const FLOWS = [
+  ["Collecting a reading", ["At start-up, each background worker gets its own thread.", "A monitor wakes up, for example every 10 seconds.", "It asks router access for a reading.", "The MikroTik answers.", "The monitor saves the reading in usage.db and waits for its next round."],
+    [["workers", "monitors.wan"], ["monitors.wan", "router.wan"], ["router.wan", "router.snmp"], ["router.snmp", "ext.snmp"], ["monitors.wan", "core.database"], ["core.database", "ext.usage_db"]]],
+  ["Showing a page", ["The browser asks for a page or for new data.", "Web access checks the address list and the login.", "A module under Web pages and data takes the request.", "It lets the services add up the totals.", "They read usage.db, and the answer goes back to the browser."],
+    [["ext.browser", "web.server"], ["web.server", "app"], ["app", "web.auth"], ["app", "web.routes.wan"], ["web.routes.wan", "services.usage"], ["services.usage", "core.database"], ["core.database", "ext.usage_db"]]],
+  ["Sending an alert", ["Every 30 seconds the alert rules are checked.", "They ask the services and monitors for the latest state.", "If something is wrong, the message text is put together.", "Telegram delivers it."],
+    [["workers", "notifications.alerts"], ["notifications.alerts", "services.devices"], ["notifications.alerts", "services.usage"], ["notifications.alerts", "monitors.interfaces"], ["notifications.alerts", "notifications.template"], ["notifications.alerts", "notifications.telegram"], ["notifications.telegram", "ext.telegram"]]],
+];
+
+let MAP, NODES = {}, LINKS = new Map(), RECORDED = {};      // RECORDED: modules with at least one recorded connection
+let layerLinks, layerPulse;
+const STATE = {}, EDGE = {}, LIT = {};                      // live counters per module / connection; until when a box stays lit
+let focus = null;                                           // { module } or { edges, name }
+const key = (a, b) => a + ">" + b;
+const label = m => m.startsWith("ext.") ? MAP.modules[m].name : m.replace(/^web\.routes\./, "routes.");
+
+function arrowHead(defs, id, color) {
+  const m = el("marker", { id, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 6.5, markerHeight: 6.5, orient: "auto-start-reverse", markerUnits: "userSpaceOnUse" }, defs);
+  el("path", { d: "M0 0L8 4L0 8z", style: `fill:${color}` }, m);
+}
+function drawBox(svg, x, y, w, h, name, about) {
+  const g = el("g", { class: "box" }, svg);
+  el("rect", { x, y, width: w, height: h, rx: 7 }, g);
+  el("text", { x: x + 9, y: y + 19 }, g, name);
+  if (about) el("title", {}, g, about);
+}
+function drawNode(svg, id, x, y, w) {
+  const m = MAP.modules[id], g = el("g", { class: "node none", tabindex: 0, role: "button", "aria-label": m.name }, svg);
+  el("rect", { x, y, width: w, height: NODE_H, rx: 4 }, g);
+  el("text", { x: x + 8, y: y + 16 }, g, m.name);
+  const sign = el("text", { class: "sign", x: x + w - 10, y: y + 16 }, g, "");
+  const title = el("title", {}, g, `${id}: ${m.about}`);
+  g.onclick = () => pick(id);
+  g.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(id); } };
+  NODES[id] = { g, sign, title, x, y, w, group: m.group };
+}
+function drawMap() {
+  const svg = $("map"), defs = el("defs", {}, svg);
+  arrowHead(defs, "aMain", "var(--muted)"); arrowHead(defs, "aOut", "var(--accent)"); arrowHead(defs, "aIn", "var(--up)"); arrowHead(defs, "aBad", "var(--bad)");
+  const by = {};
+  for (const [id, m] of Object.entries(MAP.modules)) (by[m.group] ??= []).push(id);
+  const boxes = el("g", {}, svg), main = el("g", { class: "main" }, svg);
+  layerLinks = el("g", { class: "links" }, svg); layerPulse = el("g", { class: "links" }, svg);
+  const nodes = el("g", {}, svg);
+  by.start.sort((a, b) => ["mikrotik_usage", "app", "workers"].indexOf(a) - ["mikrotik_usage", "app", "workers"].indexOf(b));
+  for (const [group, [x, y, w, cols]] of Object.entries(BOX)) {
+    const ids = by[group] || [], rows = Math.ceil(ids.length / cols), nw = (w - 12 - (cols - 1) * 6) / cols, G = MAP.groups[group];
+    drawBox(boxes, x, y, w, HEAD + rows * ROW + 4, group === "core" ? `${G.name}: used by all the others` : G.name, G.about);
+    ids.forEach((id, i) => drawNode(nodes, id, x + 6 + (i % cols) * (nw + 6), y + HEAD + Math.floor(i / cols) * ROW, nw));
+  }
+  for (const [id, y] of [["ext.browser", 121], ["ext.telegram", 631]]) { drawBox(boxes, 8, y, 104, 61, id === "ext.browser" ? "Users" : "Messages"); drawNode(nodes, id, 14, y + HEAD, 92); }
+  for (const l of MAP.main) {
+    const p = MAIN[key(l.from, l.to)];
+    if (!p) continue;
+    el("path", { d: p[0], "marker-end": "url(#aMain)" }, main);
+    const lines = (p[3] || l.what).split("|"), t = el("text", { x: p[1], y: p[2] - (p[4] ? 0 : (lines.length - 1) * 12) }, main);
+    lines.forEach((s, i) => el("tspan", { x: p[1], dy: i ? 12 : 0 }, t, s));
+    if (lines.length === 2 && !p[4]) t.lastChild.setAttribute("dy", 12);
+  }
+}
+function linkPath(a, b) {
+  const A = NODES[a], B = NODES[b];
+  const ay = A.y + NODE_H / 2, by = B.y + NODE_H / 2;
+  if (B.group === "core" && A.group !== "core" || B.group === "start" && A.group !== "start" && !A.group.startsWith("p")) {       // into the band at the bottom
+    const x1 = A.x + A.w, x2 = B.x + B.w / 2;
+    return `M${x1} ${ay}C${x1 + 46} ${ay} ${x2} ${B.y - 90} ${x2} ${B.y - 1}`;
+  }
+  if (A.group === B.group && A.y === B.y) {                                                        // neighbours in a row
+    const x1 = A.x + A.w / 2, x2 = B.x + B.w / 2;
+    return `M${x1} ${A.y + NODE_H}C${x1} ${A.y + 50} ${x2} ${B.y + 50} ${x2} ${B.y + NODE_H + 1}`;
+  }
+  if (Math.abs(A.x - B.x) < 60) {                                                                  // same column: round the side
+    const x = Math.max(A.x + A.w, B.x + B.w), d = 18 + Math.min(34, Math.abs(ay - by) / 7);
+    return `M${A.x + A.w} ${ay}C${x + d} ${ay} ${x + d} ${by} ${B.x + B.w + 1} ${by}`;
+  }
+  const right = B.x > A.x, x1 = right ? A.x + A.w : A.x, x2 = right ? B.x - 1 : B.x + B.w + 1, c = Math.max(34, Math.abs(x2 - x1) * .45) * (right ? 1 : -1);
+  return `M${x1} ${ay}C${x1 + c} ${ay} ${x2 - c} ${by} ${x2} ${by}`;
+}
+
+/* ---------- state of each module ---------- */
+function stateOf(id) {
+  const s = STATE[id];
+  if (!RECORDED[id]) return "static";
+  if (s?.failed) return s.failed.module && s.failed.module !== id && !id.startsWith("ext.") ? "affected" : "failed";
+  if (s && (s.busy || LIT[id] > performance.now())) return "active";
+  return s?.calls || s?.last ? "idle" : "none";
+}
+const STATE_TEXT = { active: "Active now", idle: "Idle", none: "Not called yet", static: "Has no calls to record", affected: "Stopped by a failure in another module", failed: "Last call failed" };
+const SIGN = { failed: "×", affected: "!" };
+function paint() {
+  const n = {};
+  for (const [id, N] of Object.entries(NODES)) {
+    const s = stateOf(id);
+    n[s] = (n[s] || 0) + 1;
+    if (N.state !== s) {
+      N.g.classList.remove(N.state || "none"); N.g.classList.add(s); N.state = s;
+      N.sign.textContent = SIGN[s] || "";
+      N.g.setAttribute("aria-label", `${label(id)}: ${STATE_TEXT[s]}`);
+    }
+  }
+  $("counts").innerHTML = MAP.recording ? `<b>${n.active || 0}</b> active, <b>${n.idle || 0}</b> idle, ${n.failed || n.affected ? `<span class="state-failed">${(n.failed || 0) + (n.affected || 0)} with a failure</span>` : "no failures"}, ${n.none || 0} not called yet` : "";
+}
+const isShared = b => NODES[b]?.group === "core" || NODES[b]?.group === "files";
+function pulse(a, b, bad) {
+  if (!NODES[a] || !NODES[b] || a === b) return;
+  if (focus ? !(focus.near.has(a) && focus.near.has(b) && LINKS.has(key(a, b))) : isShared(b) && !$("shared").checked && !bad) return;
+  if (layerPulse.childElementCount > 120) return;
+  const p = el("path", { d: linkPath(a, b), class: "pulse" + (bad ? " bad" : ""), "marker-end": `url(#${bad ? "aBad" : "aOut"})` }, layerPulse);
+  setTimeout(() => p.remove(), 1800);
+}
+
+/* ---------- highlighting ---------- */
+function showFocus() {
+  layerLinks.replaceChildren();
+  const svg = $("map");
+  svg.classList.toggle("focus", !!focus);
+  $("clear").hidden = !focus;
+  document.querySelectorAll("#flows button").forEach((b, i) => { const on = focus?.name === FLOWS[i][0]; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on); });
+  for (const [id, N] of Object.entries(NODES)) { N.g.classList.toggle("picked", focus?.module === id); N.g.classList.toggle("near", !!focus?.near.has(id)); }
+  if (!focus) return;
+  for (const [a, b] of focus.edges) {
+    const l = LINKS.get(key(a, b)), into = focus.module && b === focus.module;
+    if (!NODES[a] || !NODES[b] || a === b) continue;
+    const p = el("path", { d: linkPath(a, b), class: (into ? "in" : "") + (l?.why ? " unseen" : ""), "marker-end": `url(#${into ? "aIn" : "aOut"})` }, layerLinks);
+    el("title", {}, p, `${label(a)} → ${label(b)}: ${l?.what || ""}`);
+  }
+}
+function setFocus(f) {
+  focus = f;
+  if (f) f.near = new Set(f.edges.flat().concat(f.module || []));
+  showFocus();
+  const box = document.querySelector(".map-scroll"), first = f && NODES[f.module || f.edges[0]?.[0]];       // on a phone only a part of the map fits
+  if (first && box.scrollWidth > box.clientWidth) box.scrollTo({ left: (first.x + first.w / 2) / 1270 * box.scrollWidth - box.clientWidth / 2 });
+}
+function pick(id) {
+  if (focus?.module === id) { clearFocus(); return; }
+  setFocus({ module: id, edges: MAP.links.filter(l => l.from === id || l.to === id).map(l => [l.from, l.to]) });
+  showModule(true);
+}
+function clearFocus() { setFocus(null); showModule(true); }
+$("clear").onclick = clearFocus;
+
+function ago(t) { const s = Math.max(0, clock() - t); return s < 2 ? "just now" : s < 60 ? `${Math.round(s)} s ago` : s < 3600 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`; }
+let clockShift = 0;
+const clock = () => Date.now() / 1000 + clockShift;
+const failText = e => !e ? "" : `${e.type}${e.module ? `, from ${e.module}${e.line ? ` line ${e.line}` : ""}` : ""}`;
+
+let moduleShown = null, moduleRev = "";
+async function showModule(force) {
+  const id = focus?.module;
+  if (!id) {
+    if (moduleShown) { moduleShown = null; $("mName").textContent = "Module details"; $("mBody").innerHTML = `<div class="sub">Select a box on the map to see what it does, what it calls and what calls it.</div>`; }
+    return;
+  }
+  const s = STATE[id], rev = `${id} ${s?.calls} ${s?.busy} ${NODES[id].state}`;
+  if (!force && (rev === moduleRev || $("mBody").matches(":hover") || $("mBody").contains(document.activeElement))) return;
+  moduleRev = rev; moduleShown = id;
+  let calls = [];
+  try { calls = (await getJSON("/api/map/module/" + encodeURIComponent(id))).calls; } catch (e) { /* the rest is still useful */ }
+  if (focus?.module !== id) return;
+  const m = MAP.modules[id], st = stateOf(id);
+  const line = (l, other) => {
+    const e = EDGE[key(l.from, l.to)];
+    return `<li><button class="link" data-m="${esc(other)}">${esc(label(other))}</button> ${esc(l.what)}
+      <span class="sub">${l.names.length ? `<code>${esc(l.names.join(", "))}</code><br>` : ""}${l.why ? esc(l.why) : e ? `${fmtN(e.calls)} calls, last ${ago(e.last)}${e.errors ? `, <span class="state-failed">${fmtN(e.errors)} failed</span>` : ""}` : "No calls yet"}</span></li>`;
+  };
+  const list = (links, side, none) => links.length ? `<ul>${links.map(l => line(l, l[side])).join("")}</ul>` : `<div class="sub">${none}</div>`;
+  $("mName").textContent = m.external ? m.name : id;
+  $("mBody").innerHTML = `<p style="margin:4px 0">${esc(m.about)}</p>
+    <div class="sub">${esc(MAP.groups[m.group].name)}${m.file ? ` · <code>${esc(m.file)}</code> · ${fmtN(m.lines)} lines` : ""} ·
+      <span class="state-${st}">${STATE_TEXT[st]}</span>${s?.failed ? ` (${esc(failText(s.failed))})` : ""}${s?.calls ? ` · ${fmtN(s.calls)} calls, ${fmtN(s.errors)} failed` : ""}</div>
+    ${m.external ? "" : `<div class="controls"><button id="mTraces">Show its traces</button></div>`}
+    <div class="sides">
+      <div><h3>It calls</h3>${list(MAP.links.filter(l => l.from === id), "to", "Nothing: it does its work alone.")}</div>
+      <div><h3>Called by</h3>${list(MAP.links.filter(l => l.to === id), "from", m.external ? "Nothing: it contacts the program by itself." : "Nothing: you start it yourself.")}</div>
+      <div><h3>Last calls</h3>${calls.length ? `<ul>${calls.map(c => `<li>${hms(c.time)} <code>${esc(c.name)}</code>, ${fmtMs(c.ms)}${c.error ? ` <span class="state-failed">${esc(failText(c.error))}</span>` : ""}
+        <span class="sub">from ${esc(label(c.caller))}${c.trace ? ` · <button class="link" data-t="${c.trace}">open trace</button>` : ""}</span></li>`).join("")}</ul>` : `<div class="sub">None recorded yet.</div>`}</div>
+    </div>`;
+}
+$("mBody").onclick = e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.m) { pick(b.dataset.m); glideTo($("mapCard")); }
+  else if (b.dataset.t) { $("fModule").value = $("fKind").value = ""; $("fErr").checked = false; openTrace(+b.dataset.t, true); }
+  else if (b.id === "mTraces") { $("fModule").value = focus.module; openId = null; renderTraces(true); glideTo($("traceCard")); }
+};
+
+/* ---------- traces ---------- */
+const TRACES = new Map();
+let limit = 20, openId = null, openData = null, openRev = "", waiting = 0;
+const who = t => t.source === "app.create_app" ? "Start-up" : t.kind === "worker" ? `Background: ${t.source}` : t.source;
+const result = t => t.error ? `<span class="state-failed">${esc(failText(t.error))}</span>` : t.busy ? `<span class="state-active">Running</span>` : t.status ? (t.status === 404 ? "Not found (404)" : t.status >= 400 ? `Refused (${t.status})` : `OK (${t.status})`) : "OK";
+function chainHtml(d) {
+  if (!d) return `<div class="sub">Loading…</div>`;
+  if (d.gone) return `<div class="sub">This trace is no longer kept. Newer ones have taken its place.</div>`;
+  const total = Math.max(d.ms, .01), depth = [];
+  const rows = [], kids = {};
+  d.spans.forEach((s, i) => (kids[s.up] ??= []).push(i));
+  const walk = (up, dep) => (kids[up] || []).forEach(i => {
+    const s = d.spans[i];
+    rows.push(`<tr><td class="call" style="--d:${dep}"><button class="link" data-m="${esc(s.module)}">${esc(label(s.module))}</button> <code>${esc(s.name.replace(/^.*\./, ""))}</code>${s.calls > 1 ? ` ×${fmtN(s.calls)}` : ""}
+      <span class="sub">called by ${esc(label(s.caller))}${s.caller === "app" || s.caller.startsWith("ext.") ? "" : ` <code>${esc(s.by)}</code>`}${s.outside ? `, contacts ${esc(MAP.modules[s.outside].name)}` : ""}${s.note ? `, ${esc(s.note)}` : ""}</span>
+      ${s.error ? `<div class="state-failed">${s.errors < s.calls ? `${s.errors} of ${s.calls} failed: ` : ""}${esc(failText(s.error))}${s.error.module && s.error.module !== s.module ? " (passed on)" : ""}</div>` : ""}</td>
+      <td class="num">${s.busy ? "running, " : ""}${fmtMs(s.ms)}</td>
+      <td><div class="bar"><i class="${s.error ? "bad" : ""}" style="left:${Math.min(99, s.start / total * 100)}%;width:${Math.max(.5, Math.min(100 - Math.min(99, s.start / total * 100), s.ms / total * 100))}%"></i></div></td></tr>`);
+    walk(i, dep + 1);
+  });
+  walk(-1, 0);
+  return `<div class="controls"><button data-show>Show on the map</button><span class="sub">${esc(d.caller ? label(d.caller) : "")}${d.caller ? " started " : ""}${esc(label(d.module))} at ${hms(d.time)}. The bars show when each call ran, within ${fmtMs(d.ms)}.</span></div>
+    <table><thead><tr><th>Call</th><th class="num">Took</th><th>When</th></tr></thead><tbody>${rows.join("") || `<tr><td colspan="3" class="sub">No calls to other modules.</td></tr>`}</tbody></table>
+    ${d.more ? `<div class="sub">and ${fmtN(d.more)} more calls, counted but not listed.</div>` : ""}`;
+}
+function renderTraces(force) {
+  const box = $("traceRows");
+  const hold = !force && (openId || box.matches(":hover") || box.contains(document.activeElement));
+  $("held").textContent = hold && waiting ? `${waiting} new. The list waits while ${openId ? "a trace is open" : "you are using it"}.` : "";
+  if (hold) return;
+  waiting = 0;
+  const mod = $("fModule").value, kind = $("fKind").value, err = $("fErr").checked;
+  const all = [...TRACES.values()].filter(t => (!mod || t.modules.includes(mod)) && (!kind || t.kind === kind) && (!err || t.error)).sort((a, b) => b.id - a.id);
+  const rows = all.slice(0, limit);
+  $("more").hidden = all.length <= limit;
+  if (openId && !rows.some(t => t.id === openId) && TRACES.has(openId)) rows.push(TRACES.get(openId));
+  box.innerHTML = rows.map(t => `<tr class="row${t.id === openId ? " open" : ""}" data-id="${t.id}"><td>${hms(t.time)}</td><td><button class="link" aria-expanded="${t.id === openId}">${esc(who(t))}</button></td>
+    <td class="num">${fmtN(t.calls)}</td><td class="num">${fmtMs(t.ms)}</td><td>${result(t)}</td></tr>${t.id === openId ? `<tr><td class="chain" colspan="5">${chainHtml(openData)}</td></tr>` : ""}`).join("")
+    || `<tr class="empty-row"><td colspan="5">${MAP.recording ? err ? "No errors recorded" : "No traces yet" : "Recording is switched off (MT_TRACE=0)"}</td></tr>`;
+}
+async function openTrace(id, scroll) {
+  openId = id; openData = null;
+  renderTraces(true);
+  await loadOpen();
+  if (scroll) document.querySelector(`#traceRows tr[data-id="${id}"]`)?.scrollIntoView({ block: "center" });
+}
+async function loadOpen() {
+  const id = openId;
+  let d;
+  try { d = await getJSON("/api/map/trace/" + id); } catch (e) { d = { gone: true }; }
+  if (openId !== id) return;
+  openData = d; openRev = JSON.stringify([d.calls, d.busy]);
+  const cell = document.querySelector("#traceRows td.chain");
+  if (cell) cell.innerHTML = chainHtml(d); else renderTraces(true);
+}
+$("traceRows").onclick = e => {
+  const b = e.target.closest("button"), row = e.target.closest("tr.row");
+  if (b?.dataset.m) { if (focus?.module !== b.dataset.m) pick(b.dataset.m); glideTo($("mapCard")); return; }
+  if (b && "show" in b.dataset) {
+    const edges = new Map(), add = (a, c) => a && a !== c && edges.set(key(a, c), [a, c]);
+    if (openData.caller === "web.server") add("ext.browser", "web.server");
+    add(openData.caller, openData.module);
+    for (const s of openData.spans) { add(s.caller, s.module); if (s.outside) add(s.module, s.outside); }
+    setFocus({ edges: [...edges.values()], name: "trace" }); showModule(true);
+    glideTo($("mapCard"));
+    return;
+  }
+  if (!row) return;
+  const id = +row.dataset.id;
+  if (id === openId) { openId = openData = null; renderTraces(true); } else openTrace(id);
+  document.querySelector(`#traceRows tr[data-id="${id}"] button`)?.focus({ preventScroll: true });
+};
+$("more").onclick = () => { limit += 40; renderTraces(true); };
+for (const f of ["fModule", "fKind", "fErr"]) $(f).onchange = () => { openId = null; renderTraces(true); };
+
+/* ---------- live updates ---------- */
+let since = 0, started = null, paused = false, first = true, timer;
+function notice(text) { $("notice").hidden = !text; $("notice").textContent = text || ""; }
+function take(j) {
+  if (started !== null && j.since !== started) {                       // the program was restarted: start again from nothing
+    for (const o of [STATE, EDGE, LIT]) for (const k in o) delete o[k];
+    TRACES.clear(); since = 0; started = null; first = true; openId = openData = null;
+    return false;
+  }
+  started = j.since; since = j.rev; clockShift = j.now - Date.now() / 1000;
+  const until = performance.now() + 1500;
+  for (const [id, s] of Object.entries(j.modules)) { STATE[id] = s; if (!first || j.now - s.last < 1.5) LIT[id] = until; }
+  for (const [a, b, s] of j.edges) {
+    const old = EDGE[key(a, b)];
+    EDGE[key(a, b)] = s;
+    if (!first && s.calls > (old?.calls || 0) || !first && s.errors > (old?.errors || 0)) pulse(a, b, s.failed);
+  }
+  for (const t of j.traces) { if (!TRACES.has(t.id)) waiting++; TRACES.set(t.id, t); }
+  for (const [id, t] of TRACES) if (id < (j.oldest[t.source] ?? Infinity)) TRACES.delete(id);
+  first = false;
+  return true;
+}
+async function tick() {
+  clearTimeout(timer);
+  if (!paused && !document.hidden) {
+    try {
+      let j = await getJSON("/api/map/live?since=" + since);
+      if (!take(j)) take(await getJSON("/api/map/live?since=0"));
+      notice(j.faults ? "Some calls could not be recorded. The program itself is not affected." : "");
+      paint(); showModule(); renderTraces();
+      const t = openId && TRACES.get(openId);
+      if (t && openData && !openData.gone && JSON.stringify([t.calls, t.busy]) !== openRev) await loadOpen();
+    } catch (e) { console.error(e); notice("No answer from the program. Trying again…"); }
+  }
+  timer = setTimeout(tick, 1000);
+}
+setInterval(() => { if (MAP) paint(); }, 500);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && MAP?.recording) tick(); });
+$("pause").onclick = () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; if (!paused) tick(); };
+
+(async () => {
+  try {
+    getJSON("/api/info").then(i => { $("info").textContent = `${i.router} · ${i.interface}`; }).catch(() => {});
+    MAP = await getJSON("/api/map");
+    for (const l of MAP.links) { LINKS.set(key(l.from, l.to), l); if (!l.why) RECORDED[l.from] = RECORDED[l.to] = true; }
+    drawMap();
+    $("flows").innerHTML = FLOWS.map(([name, steps]) => `<div><h3>${esc(name)}</h3><ol>${steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol><button>Highlight on the map</button></div>`).join("");
+    document.querySelectorAll("#flows button").forEach((b, i) => b.onclick = () => {
+      if (focus?.name === FLOWS[i][0]) return clearFocus();
+      setFocus({ name: FLOWS[i][0], edges: FLOWS[i][2].filter(([a, c]) => LINKS.has(key(a, c))) }); showModule(true);
+      glideTo($("mapCard"));
+    });
+    $("fModule").innerHTML += Object.keys(MAP.modules).filter(m => RECORDED[m] && !m.startsWith("ext.")).sort().map(m => `<option>${esc(m)}</option>`).join("");
+    paint();
+    if (MAP.recording) tick(); else { notice("Recording is switched off (MT_TRACE=0). The map is shown without live activity."); $("pause").hidden = true; renderTraces(true); }
+  } catch (e) { console.error(e); notice("The map could not be loaded."); }
+})();
+</script>
+<script src="/common.js"></script>
+</body>
+</html>

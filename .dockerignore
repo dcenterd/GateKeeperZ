@@ -1,0 +1,8 @@
+# allow only what the image needs, so a database, .env or backup can never slip in
+*
+!requirements.txt
+!constraints.txt
+!mikrotik_usage.py
+!check_today.py
+!gatekeeperz
+**/__pycache__

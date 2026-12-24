@@ -10,3 +10,7 @@ venv/
 .deploy.conf
 .deploy_mikrotik/
 graphify-out/
+.env
+*.db-*
+ip2asn.*
+tls/

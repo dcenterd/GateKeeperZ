@@ -23,7 +23,7 @@ CONF_DIR="${CONF_DIR:-/etc/$APP_NAME}"
 ENV_FILE="$CONF_DIR/$APP_NAME.env"
 SVC_USER="${SVC_USER:-$APP_NAME}"
 SRC_DIR="$(cd "$(dirname "$0")" && pwd)"
-APP_FILES="mikrotik_usage.py index.html devices.html history.html database.html settings.html login.html style.css common.js chart-hover.js tz.js check_today.py"
+APP_FILES="mikrotik_usage.py check_today.py requirements.txt"      # plus the gatekeeperz/ folder (the program itself)
 
 # ------------------------------------------------------------------ helpers
 if [ -t 1 ]; then B="$(printf '\033[1m')"; G="$(printf '\033[32m')"; Y="$(printf '\033[33m')"; R="$(printf '\033[31m')"; N="$(printf '\033[0m')"
@@ -74,6 +74,7 @@ q() { printf "'%s'" "$(printf '%s' "$1" | sed "s/'/'\\\\''/g")"; }   # shell-quo
 [ "$(id -u)" -eq 0 ] || die "Run as root:  sudo ./install.sh   (or: su -c ./install.sh)"
 [ "$(uname -s)" = Linux ] || die "This installer is for Linux."
 for f in $APP_FILES; do [ -f "$SRC_DIR/$f" ] || die "Missing $f next to install.sh - run it from the unpacked folder."; done
+[ -f "$SRC_DIR/gatekeeperz/app.py" ] || die "Missing the gatekeeperz folder next to install.sh - run it from the unpacked folder."
 
 MODE="wizard"
 case "${1:-}" in
@@ -118,25 +119,25 @@ svc_running() {
 
 # ------------------------------------------------------------------ packages
 install_packages() {
-  say "Installing system packages (python3, venv, ping)"
+  say "Installing system packages (python3, venv, ping, openssl)"
   if command -v apt-get >/dev/null 2>&1; then
     DEBIAN_FRONTEND=noninteractive apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv python3-pip iputils-ping ca-certificates >/dev/null
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3 python3-venv python3-pip iputils-ping ca-certificates openssl >/dev/null
   elif command -v dnf >/dev/null 2>&1; then
-    dnf install -y -q python3 python3-pip iputils ca-certificates
+    dnf install -y -q python3 python3-pip iputils ca-certificates openssl
   elif command -v yum >/dev/null 2>&1; then
-    yum install -y -q python3 python3-pip iputils ca-certificates
+    yum install -y -q python3 python3-pip iputils ca-certificates openssl
   elif command -v zypper >/dev/null 2>&1; then
-    zypper --non-interactive -q install python3 python3-pip iputils ca-certificates
+    zypper --non-interactive -q install python3 python3-pip iputils ca-certificates openssl
   elif command -v pacman >/dev/null 2>&1; then
-    pacman -Sy --noconfirm --needed python python-pip iputils ca-certificates >/dev/null
+    pacman -Sy --noconfirm --needed python python-pip iputils ca-certificates openssl >/dev/null
   elif command -v apk >/dev/null 2>&1; then
-    apk add --no-cache python3 py3-pip iputils ca-certificates tzdata >/dev/null
+    apk add --no-cache python3 py3-pip iputils ca-certificates openssl tzdata >/dev/null
   else
-    warn "Unknown package manager: make sure python3 (3.8+ with venv) and ping are installed."
+    warn "Unknown package manager: make sure python3 (3.9+ with venv) and ping are installed."
   fi
   command -v python3 >/dev/null 2>&1 || die "python3 is not installed."
-  python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' || die "Python 3.8 or newer is needed."
+  python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 9) else 1)' || die "Python 3.9 or newer is needed."
   python3 -c 'import venv, ensurepip' 2>/dev/null || {
     # Debian/Ubuntu split ensurepip into a versioned package (python3.X-venv)
     if command -v apt-get >/dev/null 2>&1; then
@@ -163,8 +164,16 @@ create_user() {
 install_program() {
   say "Copying program files to $APP_DIR"
   mkdir -p "$APP_DIR"
-  [ -f "$APP_DIR/mikrotik_usage.py" ] && cp -p "$APP_DIR/mikrotik_usage.py" "$APP_DIR/mikrotik_usage.py.bak"
+  # coming from the single-file version: keep that script (its page files stay too), so going back is one copy
+  if [ -f "$APP_DIR/mikrotik_usage.py" ] && [ ! -d "$APP_DIR/gatekeeperz" ]; then cp -p "$APP_DIR/mikrotik_usage.py" "$APP_DIR/mikrotik_usage.py.bak"; fi
   for f in $APP_FILES; do install -m 644 "$SRC_DIR/$f" "$APP_DIR/$f"; done
+  rm -rf "$APP_DIR/gatekeeperz.new"
+  cp -R "$SRC_DIR/gatekeeperz" "$APP_DIR/gatekeeperz.new"
+  find "$APP_DIR/gatekeeperz.new" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+  find "$APP_DIR/gatekeeperz.new" -type d -exec chmod 755 {} +
+  find "$APP_DIR/gatekeeperz.new" -type f -exec chmod 644 {} +
+  rm -rf "$APP_DIR/gatekeeperz"
+  mv "$APP_DIR/gatekeeperz.new" "$APP_DIR/gatekeeperz"
   [ -f "$SRC_DIR/VERSION" ] && install -m 644 "$SRC_DIR/VERSION" "$APP_DIR/VERSION"
   install -m 755 "$SRC_DIR/uninstall.sh" "$APP_DIR/uninstall.sh" 2>/dev/null || true
   # launcher used by OpenRC / SysV / manual starts (systemd reads the env file itself)
@@ -184,8 +193,8 @@ EOF
   fi
   say "Installing Flask into the venv"
   "$APP_DIR/venv/bin/python" -m pip install -q --disable-pip-version-check --upgrade pip >/dev/null 2>&1 || true
-  "$APP_DIR/venv/bin/python" -m pip install -q --disable-pip-version-check "flask>=2.0" || die "pip could not install Flask (no internet?)."
-  "$APP_DIR/venv/bin/python" -m py_compile "$APP_DIR/mikrotik_usage.py" || die "mikrotik_usage.py does not compile."
+  "$APP_DIR/venv/bin/python" -m pip install -q --disable-pip-version-check -r "$APP_DIR/requirements.txt" || die "pip could not install Flask (no internet?)."
+  "$APP_DIR/venv/bin/python" -m compileall -q "$APP_DIR/mikrotik_usage.py" "$APP_DIR/gatekeeperz" || die "The program files do not compile."
   find "$APP_DIR" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
 }
 
@@ -193,6 +202,7 @@ make_dirs() {
   mkdir -p "$DATA_DIR/backups" "$CONF_DIR"
   chown -R "$SVC_USER:$SVC_USER" "$DATA_DIR"
   chmod 750 "$DATA_DIR"
+  chown root:"$SVC_USER" "$CONF_DIR"       # OpenRC / SysV start the app as this user, which reads the file in here
   chmod 750 "$CONF_DIR"
 }
 
@@ -202,10 +212,11 @@ snmp_probe() {   # prints interface names, one per line; non-zero exit if the ro
   timeout 20 "$APP_DIR/venv/bin/python" - "$APP_DIR" <<'PY'
 import sys
 sys.path.insert(0, sys.argv[1])
-import mikrotik_usage as m
+from gatekeeperz.router.oids import OID_IFNAME, OID_SYS_DESCR
+from gatekeeperz.router.snmp import snmp_get, snmp_walk
 try:
-    names = [v for _, v in m.snmp_walk(m.OID_IFNAME)]
-    descr = m.snmp_get(m.OID_SYS_DESCR)
+    names = [v for _, v in snmp_walk(OID_IFNAME)]
+    descr = snmp_get(OID_SYS_DESCR)
 except Exception as e:
     print(f"no answer: {e}", file=sys.stderr); sys.exit(1)
 print("#", next(iter(descr.values()), "") if isinstance(descr, dict) else descr)
@@ -290,7 +301,7 @@ write_env() {
   TMPF="$(mktemp)"
   {
     echo "# GateKeeperZ configuration - written by install.sh on $(date)"
-    echo "# Edit, then restart the service. Every MT_* option is described at the top of $APP_DIR/mikrotik_usage.py"
+    echo "# Edit, then restart the service. Every MT_* option is described at the top of $APP_DIR/gatekeeperz/config.py"
     echo "MT_HOST=$(q "$MT_HOST")"
     echo "MT_SNMP_COMMUNITY=$(q "$MT_SNMP_COMMUNITY")"
     echo "MT_SNMP_VERSION=$(q "$MT_SNMP_VERSION")"
@@ -332,7 +343,7 @@ create_empty_db() {
   # run as the service user so the files get the right owner; admin login is seeded once and never stored in plain text
   run_as "$SVC_USER" env PYTHONDONTWRITEBYTECODE=1 MT_DB="$DB" MT_NETFLOW_DB="$DATA_DIR/netflow.db" MT_BACKUP_DIR="$DATA_DIR/backups" \
       MT_ADMIN_USER="$ADMIN_USER" MT_ADMIN_PASSWORD="$ADMIN_PW" \
-      "$APP_DIR/venv/bin/python" -c "import sys; sys.path.insert(0, '$APP_DIR'); import mikrotik_usage as m; m.init_db(); m.init_nf_db(); print('tables:', len(m.db().execute(\"SELECT name FROM sqlite_master WHERE type='table'\").fetchall()))"
+      "$APP_DIR/venv/bin/python" -c "import sys; sys.path.insert(0, '$APP_DIR'); from gatekeeperz.core.schema import init_db, init_nf_db; init_db(); init_nf_db(); print('database ready')"
   find "$APP_DIR" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
 }
 
@@ -473,7 +484,8 @@ finish() {
   if svc_running; then printf '%s%sService is running.%s\n' "$G" "$B" "$N"
   else warn "The service did not stay up - see the log command below."; fi
   echo
-  echo "  Dashboard:   http://$IP:$WEB_PORT/"
+  if [ "$(env_get WEB_HTTPS)" = 0 ]; then echo "  Dashboard:   http://$IP:$WEB_PORT/"
+  else echo "  Dashboard:   https://$IP:$WEB_PORT/   (the browser warns once about the self-signed certificate, see INSTALL.md)"; fi
   echo "  Config:      $ENV_FILE"
   echo "  Data:        $DATA_DIR"
   echo "  Program:     $APP_DIR"

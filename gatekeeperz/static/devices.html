@@ -3,21 +3,23 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wi-Fi Devices · GATEKEEPERZ</title>
+<title>Wi-Fi Devices · GateKeeperZ</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="/chart-hover.js"></script>
+<script src="/app-logos.js"></script>
 <link rel="stylesheet" href="/style.css">
 <script>try{var t=localStorage.getItem("mtTheme");if(t)document.documentElement.setAttribute("data-theme",t)}catch(e){}</script>
 <script src="/tz.js"></script>
 </head>
-<body>
+<body class="shell">
 <header class="topbar">
-  <div class="brand"><span class="logo"></span><h1>GATEKEEPERZ</h1></div>
+  <div class="brand"><span class="logo"></span><span class="name">GateKeeperZ</span></div>
   <nav>
     <a href="/">WAN usage</a>
     <a href="/devices" class="active">Wi-Fi devices</a>
     <a href="/history">History</a>
     <a href="/database">Database</a>
+    <a href="/map">System map</a>
     <a href="/settings">Settings</a>
   </nav>
   <span class="sub" id="info"></span>
@@ -28,6 +30,7 @@
 <div class="alert danger" id="flagAlert" hidden></div>
 
 <main>
+  <header class="page-head"><div><h1>Wi-Fi devices</h1><p>Who is connected, how much each device uses, and which sites it visits.</p></div></header>
   <section class="tiles" id="tiles"></section>
 
   <section class="card">
@@ -77,7 +80,7 @@
     <div class="sub" id="liveScaleNote"></div>
   </section>
 
-  <section class="card">
+  <section class="card" data-toc="Daily total per device">
     <h2>Daily total per device (download + upload)</h2>
     <div class="controls">
       <label class="inline">Show
@@ -150,20 +153,34 @@
       <tbody id="topRows"></tbody></table></div>
   </section>
 
-  <section class="card" id="nfuCard">
+  <section class="card" id="appCard" data-toc="Apps">
+    <h2>Apps <span class="sub">(which apps use the most data)</span></h2>
+    <div class="controls">
+      <label class="inline">Device <select id="appDev"><option value="">All devices</option></select></label>
+      <label class="inline">Period <select id="appDays"><option value="1">Today</option><option value="7" selected>7 days</option><option value="30">30 days</option></select></label>
+    </div>
+    <div class="sub" id="appNote" style="margin:4px 0 8px"></div>
+    <div class="app-split" id="appBody" hidden>
+      <div class="app-donut"><canvas id="appChart" role="img" aria-label="Share of data per app; the same numbers are in the list"></canvas><div class="app-center" id="appCenter"></div></div>
+      <div class="app-list" id="appList"></div>
+    </div>
+    <div class="sub" id="appFoot" style="margin-top:10px"></div>
+  </section>
+
+  <section class="card" id="nfuCard" data-toc="Sites &amp; apps, everyone">
     <h2>Top Sites &amp; Apps <span class="sub">(everyone together, then each user)</span></h2>
     <div class="controls">
       <label class="inline">Period <select id="nfuDays"><option value="1">Today</option><option value="7">7 days</option><option value="30">30 days</option></select></label>
       <label class="inline">Sort by <select id="nfuDir"><option value="total">Total</option><option value="rx">Download</option><option value="tx">Upload</option></select></label>
       <label class="inline">Show <select id="nfuLimit"><option value="3">Top 3</option><option value="5" selected>Top 5</option><option value="10">Top 10</option></select></label>
-      <div class="tabs" id="nfuTabs"><button data-by="site" class="on">Sites</button><button data-by="service">Services</button></div>
-      <button type="button" id="nfuOwnAll" title="Look up the owner of every unnamed IP address in these cards, from the offline list on this server">Look up unnamed IPs</button>
+      <div class="tabs" id="nfuTabs"><button data-by="app" class="on">Apps</button><button data-by="site">Sites</button><button data-by="service">Services</button></div>
+      <button type="button" id="nfuOwnAll" hidden title="Look up the owner of every unnamed IP address in these cards, from the offline list on this server">Look up unnamed IPs</button>
     </div>
     <div class="sub" id="nfuNote" style="margin:4px 0 8px"></div>
     <div class="nfu-grid" id="nfuGrid"></div>
   </section>
 
-  <section class="card" id="nfCard">
+  <section class="card" id="nfCard" data-toc="Sites &amp; apps, one device">
     <h2>Top Sites &amp; Apps <span class="sub">(one device in detail)</span></h2>
     <div class="controls">
       <label class="inline">Device <select id="nfDev"><option value="">All devices</option></select></label>
@@ -196,10 +213,10 @@
 
 <script>
 /* ---------- constants and helpers ---------- */
-const PALETTE = ["#4363d8","#e6194b","#3cb44b","#f58231","#911eb4","#00a6a6","#c9a227","#f032e6","#808000","#795548"];
+const PALETTE = Array.from({ length: 10 }, (_, i) => getComputedStyle(document.documentElement).getPropertyValue("--s" + (i + 1)).trim());
 const pad = n => String(n).padStart(2, "0");
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-Chart.defaults.color = css("--text");
+Chart.defaults.color = css("--muted");
 Chart.defaults.borderColor = css("--border");
 const fmtGB = v => v >= 1 ? v.toFixed(2) + " GB" : Math.round(v * 1000) + " MB";
 const fmtMB = v => v >= 1000 ? (v / 1000).toFixed(2) + " GB" : v.toFixed(v >= 100 ? 0 : 1) + " MB";
@@ -380,7 +397,7 @@ const liveLabels = {
       if (li < 0) return;
       if (all) {
         ctx.fillStyle = ds.borderColor; ctx.textAlign = "center";
-        const put = (i, text) => ctx.fillText(text, Math.min(Math.max(pts[i].x, area.left + 28), area.right - 28), Math.max(pts[i].y - 7, area.top + 10));
+        const put = (i, text) => haloText(ctx, text, Math.min(Math.max(pts[i].x, area.left + 28), area.right - 28), Math.max(pts[i].y - 7, area.top + 10));
         let peak = li;
         vals.forEach((v, i) => { if (v != null && v > vals[peak]) peak = i; });
         if (vals[peak] >= 0.05 && Math.abs(peak - li) > 2) put(peak, "▲ " + fmtMbps(vals[peak]));
@@ -548,10 +565,8 @@ const pointValues = {
   afterDatasetsDraw(chart) {
     if (!document.getElementById("showNums").checked) return;
     const ctx = chart.ctx; ctx.save(); ctx.font = "600 11px system-ui, sans-serif"; ctx.textAlign = "center";
-    chart.data.datasets.forEach((ds, di) => {
-      ctx.fillStyle = ds.borderColor;
-      chart.getDatasetMeta(di).data.forEach((pt, i) => { const v = ds.data[i]; if (v) ctx.fillText(fmtMB(v), pt.x, pt.y - 8); });
-    });
+    pointLabels(ctx, chart.data.datasets.flatMap((ds, di) => chart.getDatasetMeta(di).data
+      .map((pt, i) => ({ v: ds.data[i], x: pt.x, y: pt.y - 8, color: ds.borderColor, text: ds.data[i] ? fmtMB(ds.data[i]) : "" })).filter(p => p.v)));
     ctx.restore();
   }
 };
@@ -578,7 +593,10 @@ function donutHover(e, els, chart) {
   const c = document.getElementById("hourCenter");
   c.innerHTML = i < 0 ? c.dataset.total || "" :
     `<b style="font-size:1.5rem;color:${base[i]}">${fmtMB(ds.data[i])}</b><b>${esc(String(chart.data.labels[i]))}</b><span class="sub">${(ds.data[i] / (ds.data.reduce((a, v) => a + v, 0) || 1) * 100).toFixed(1)}%</span>`;
+  // the card of the same slice below the chart stands out, the others step back
+  document.querySelectorAll("#daySummary > div").forEach((card, k) => { card.classList.toggle("lit", k === i); card.classList.toggle("dim", i >= 0 && k !== i); });
 }
+document.getElementById("hourRound").addEventListener("mouseleave", () => { if (hourRound) donutHover(null, [], hourRound); });
 // writes each device's usage on its own donut slice (slices too thin for the text are left blank; hover still shows them)
 const donutValues = {
   id: "donutValues",
@@ -856,11 +874,12 @@ renderLimits(); setInterval(renderLimits, 5000);
 
 /* ---------- top sites & apps by user (all devices in one view) ---------- */
 const fmtB = b => fmtMB(b / 1e6);
-let nfuBy = "site", NFU_IPS = [], nfuRows = () => "";
+let nfuBy = "app", NFU_IPS = [], nfuRows = () => "";
 const nfuOpen = new Set();                         // cards whose "+ N more" list is expanded (kept across refreshes)
 const nfuMore = (key, v) => !v.more ? "" : `<div class="nfu-extra" ${nfuOpen.has(key) ? "" : "hidden"}>${nfuRows(v.extra)}</div>
   <button type="button" class="nfu-more" data-k="${esc(key)}" aria-expanded="${nfuOpen.has(key)}">${nfuOpen.has(key) ? "Show less"
     : "+ " + v.more + " more"}</button>${nfuOpen.has(key) && v.more > v.extra.length ? `<div class="sub">${v.more - v.extra.length} more not shown</div>` : ""}`;
+const fmtPct = p => p >= 10 ? Math.round(p) + "%" : p >= .1 ? p.toFixed(1) + "%" : "<0.1%";
 const IP_LABEL = /^(\d{1,3}\.){3}\d{1,3}$|^[0-9a-f]*:[0-9a-f:]+$/i;
 
 /* small round progress ring (style in style.css) */
@@ -911,7 +930,7 @@ async function refreshNfu() {
     const [r, st] = await Promise.all([getJSON("/api/netflow/by-device?" + q), getJSON("/api/netflow/status")]);
     document.getElementById("nfuNote").textContent = !st.enabled ? "NetFlow is off. Turn it on in Settings to see sites and apps."
       : !st.packets ? "NetFlow is on but the router has not sent anything yet. See the setup steps in Settings." : "";
-    nfuRows = i => i.map(x => `<div class="nfu-row"><span class="nfu-lbl" title="${esc(x.label)}">${esc(x.label)}</span><span class="nfu-val">${fmtB(x.rx + x.tx)}</span>
+    nfuRows = i => i.map(x => `<div class="nfu-row"><span class="nfu-lbl" title="${esc(x.label)}">${r.by === "app" ? appLogo(x.label) : ""}${esc(x.label)}</span><span class="nfu-val">${fmtB(x.rx + x.tx)} · <b>${fmtPct(x.share)}</b></span>
         <div class="bar"><i style="width:${x.share}%"></i></div></div>`).join("");
     const all = r.everyone ? `<div class="nfu-card nfu-all" style="--c:var(--accent)">
       <div class="nfu-head"><span class="dev"><span class="dot"></span>Top Sites &amp; Apps</span><b>${fmtB(r.everyone.rx + r.everyone.tx)}</b></div>
@@ -926,7 +945,7 @@ async function refreshNfu() {
 }
 document.getElementById("nfuTabs").onclick = e => {
   const by = e.target.dataset.by; if (!by) return;
-  nfuBy = by; document.querySelectorAll("#nfuTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshNfu();
+  nfuBy = by; document.getElementById("nfuOwnAll").hidden = by !== "site"; document.querySelectorAll("#nfuTabs button").forEach(b => b.classList.toggle("on", b === e.target)); refreshNfu();
 };
 document.getElementById("nfuGrid").onclick = e => {
   const b = e.target.closest("button.nfu-more"); if (!b) return;
@@ -939,6 +958,100 @@ document.getElementById("nfOwnAll").onclick = e =>
   lookupOwners([...document.querySelectorAll("#nfRows button.own")].map(b => b.dataset.ip), e.currentTarget);
 for (const id of ["nfuDays", "nfuDir", "nfuLimit"]) document.getElementById(id).onchange = refreshNfu;
 refreshNfu(); setInterval(refreshNfu, 30000);
+
+/* ---------- apps: donut and list (NetFlow) ---------- */
+const APP_TOP = 8, APP_OTHER = "#9e9e9e";           // slices in the donut; everything else is one gray slice
+const appSlot = new Map();                          // app -> palette colour, kept when the device or period changes
+let APPS = null, appOpen = "", appMore = false, appChart = null, appSlices = [], appHover = -1, appAsk = 0;
+function appColors(labels) {
+  const used = new Set();
+  return labels.map(l => {
+    let s = appSlot.get(l);
+    if (s === undefined || used.has(s)) {
+      const taken = new Set([...used, ...labels.map(x => appSlot.get(x))]);
+      const all = PALETTE.map((_, i) => i);
+      s = all.find(i => !taken.has(i)) ?? all.find(i => !used.has(i));
+      if (!appSlot.has(l)) appSlot.set(l, s);
+    }
+    used.add(s); return PALETTE[s];
+  });
+}
+function appPoint(i) {                              // i = slice under the mouse, or -1: the total in the middle
+  appHover = i;
+  const s = appSlices[i], sum = appSlices.reduce((a, x) => a + x.bytes, 0);
+  document.getElementById("appCenter").innerHTML = s
+    ? `<b>${fmtPct(s.share)}</b><span>${esc(s.label)}</span><span class="sub">${fmtB(s.bytes)}</span>` : `<b>${fmtB(sum)}</b><span class="sub">all apps</span>`;
+  if (appChart) {
+    const ds = appChart.data.datasets[0];
+    ds.backgroundColor = appSlices.map((x, k) => i < 0 || k === i ? x.color : x.color + "55");
+    appChart.update("none");
+  }
+  document.querySelectorAll("#appList .app-row").forEach(e => e.classList.toggle("lit", !!s && e.dataset.slice === String(i)));
+}
+function renderApps() {
+  const r = APPS, mac = document.getElementById("appDev").value, v = r && (mac ? r.devices.find(d => d.mac === mac) : r.everyone);
+  document.getElementById("appBody").hidden = !v;
+  if (!v) return;
+  const all = [...v.items, ...v.extra], top = all.slice(0, APP_TOP), total = v.rx + v.tx, colors = appColors(top.map(a => a.label));
+  appSlices = top.map((a, i) => ({ label: a.label, bytes: a.rx + a.tx, share: a.share, color: colors[i] }));
+  const rest = Math.max(0, total - appSlices.reduce((a, s) => a + s.bytes, 0)), count = all.length - top.length + Math.max(0, v.more - v.extra.length);
+  if (rest > 0) appSlices.push({ label: "Other", bytes: rest, share: rest * 100 / total, color: APP_OTHER });
+  if (!appChart) {
+    appChart = new Chart(document.getElementById("appChart"), {
+      type: "doughnut", data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderWidth: 2, borderColor: css("--card"), borderRadius: 4 }] },
+      options: { maintainAspectRatio: false, cutout: "66%", animation: { duration: 300 }, plugins: { legend: { display: false }, tooltip: { enabled: false } },
+        onHover: (e, els) => { const i = els.length ? els[0].index : -1; if (i !== appHover) appPoint(i); },
+        onClick: (e, els) => { const s = els.length && appSlices[els[0].index]; if (s) appToggle(s.label); } } });
+    document.getElementById("appChart").addEventListener("mouseleave", () => appPoint(-1));
+  }
+  appChart.data.labels = appSlices.map(s => s.label);
+  appChart.data.datasets[0].data = appSlices.map(s => s.bytes / 1e6);
+  appChart.data.datasets[0].backgroundColor = appSlices.map(s => s.color);
+  appChart.update();
+  const names = Object.fromEntries(r.devices.map(d => [d.mac, d])), whole = Object.fromEntries([...r.everyone.items, ...r.everyone.extra].map(a => [a.label, a]));
+  const who = l => {
+    const a = whole[l]; if (!a) return '<div class="app-who sub">Too little data to list the devices</div>';
+    return `<div class="app-who">${a.devices.map(d => `<div><span class="dev" style="--c:${colorOf(names[d.mac])}"><span class="dot"></span>${esc(names[d.mac].name)}</span>
+      <span>${fmtB(d.rx + d.tx)} · <b>${fmtPct((d.rx + d.tx) * 100 / ((a.rx + a.tx) || 1))}</b></span></div>`).join("")}</div>`;
+  };
+  const row = (a, i) => { const s = i < APP_TOP ? appSlices[i] : { color: APP_OTHER }, open = appOpen === a.label;
+    return `<button type="button" class="app-row" data-app="${esc(a.label)}" data-slice="${i < APP_TOP ? i : appSlices.length - 1}" aria-expanded="${open}" title="Show which devices used it">
+      <i class="app-key" style="background:${s.color}"></i>${appLogo(a.label)}<span class="app-name">${esc(a.label)}</span><span class="app-size">${fmtB(a.rx + a.tx)}</span><b class="app-pct">${fmtPct(a.share)}</b></button>${open ? who(a.label) : ""}`; };
+  document.getElementById("appList").innerHTML = top.map(row).join("") + (rest > 0 ? `<button type="button" class="app-row" data-other data-slice="${top.length}" aria-expanded="${appMore}" title="Show the smaller ones">
+      <i class="app-key" style="background:${APP_OTHER}"></i><span class="app-logo letter" aria-hidden="true">…</span><span class="app-name">Other (${count} more)</span><span class="app-size">${fmtB(rest)}</span><b class="app-pct">${fmtPct(rest * 100 / total)}</b></button>` : "")
+    + (appMore ? all.slice(APP_TOP).map((a, i) => row(a, i + APP_TOP)).join("") + (v.more > v.extra.length ? `<div class="sub">${v.more - v.extra.length} more not shown</div>` : "") : "");
+  appPoint(appHover < appSlices.length ? appHover : -1);
+}
+function appToggle(label) {
+  if (label === "Other") appMore = !appMore; else appOpen = appOpen === label ? "" : label;
+  renderApps();
+}
+document.getElementById("appList").onclick = e => {
+  const b = e.target.closest(".app-row"); if (!b) return;
+  const slice = b.dataset.slice, other = "other" in b.dataset, app = b.dataset.app;
+  appToggle(other ? "Other" : app);
+  const again = [...document.querySelectorAll("#appList .app-row")].find(x => other ? "other" in x.dataset : x.dataset.app === app);
+  if (again) again.focus({ preventScroll: true });                    // the list was drawn again: keep the keyboard position
+};
+document.getElementById("appList").onmouseover = e => { const b = e.target.closest(".app-row"), i = b ? +b.dataset.slice : -1; if (i !== appHover) appPoint(i); };
+document.getElementById("appList").onmouseleave = () => appPoint(-1);
+async function refreshApps() {
+  const ask = ++appAsk;
+  try {
+    const [r, st] = await Promise.all([getJSON("/api/netflow/by-device?by=app&limit=8&days=" + document.getElementById("appDays").value), getJSON("/api/netflow/status")]);
+    if (ask !== appAsk) return;                                       // the period was changed in the meantime
+    APPS = r; renderApps();
+    const mac = document.getElementById("appDev").value, any = mac ? r.devices.some(d => d.mac === mac) : r.devices.length;
+    document.getElementById("appNote").textContent = !st.enabled ? "NetFlow is off. Turn it on in Settings to see apps."
+      : !st.packets ? "NetFlow is on but the router has not sent anything yet. See the setup steps in Settings."
+      : !any ? "No app data for this device and period." : "Click an app to see which devices used it.";
+    document.getElementById("appFoot").textContent = (st.coverage_pct != null && st.coverage_pct < 90 ? `The router's flow records cover ${st.coverage_pct}% of today's device traffic; the shares are of that part. ` : "")
+      + "Amounts are data used, not time spent. Google can include YouTube. Meta (shared) is WhatsApp, Instagram or Facebook traffic that cannot be told apart.";
+  } catch (e) { console.error(e); }
+}
+document.getElementById("appDays").onchange = refreshApps;
+document.getElementById("appDev").onchange = () => { appOpen = ""; appHover = -1; refreshApps(); };
+refreshApps(); setInterval(refreshApps, 30000);
 
 /* ---------- top sites & apps (NetFlow) ---------- */
 let nfBy = "site";
@@ -966,6 +1079,8 @@ async function fillNfDevices() {
     const sel = document.getElementById("nfDev"), keep = sel.value, list = await getJSON("/api/devices/known");
     sel.innerHTML = '<option value="">All devices</option>' + list.map(x => `<option value="${esc(x.mac)}">${esc(x.name)}</option>`).join("");
     sel.value = keep;
+    const app = document.getElementById("appDev"), was = app.value;
+    app.innerHTML = sel.innerHTML; app.value = was;
   } catch (e) { console.error(e); }
 }
 document.getElementById("nfRows").onclick = async e => {
