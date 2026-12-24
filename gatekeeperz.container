@@ -1,0 +1,24 @@
+# Podman service (quadlet) for GateKeeperZ. Needs Podman 4.4 or newer; runs as a system service.
+# Copy to /etc/containers/systemd/gatekeeperz.container, then: systemctl daemon-reload && systemctl start gatekeeperz
+# First setup: see "Podman on a Raspberry Pi" in DOCKER.md.
+[Unit]
+Description=GateKeeperZ traffic dashboard
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=localhost/gatekeeperz:latest
+ContainerName=gatekeeperz
+Network=host
+EnvironmentFile=/etc/gatekeeperz.env
+Volume=gatekeeperz-data:/data
+DropCapability=all
+# for ping
+AddCapability=NET_RAW
+
+[Service]
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

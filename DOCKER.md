@@ -16,6 +16,36 @@ Do not expose the dashboard to the internet.
 **Stop the normally installed service first** (`systemctl disable --now mikrotik-usage`) if it is on the same machine:
 both use ports 8080 and 2055.
 
+## Podman on a Raspberry Pi
+
+Instead of Docker, Podman 4.4 or newer can run the container as a system service (`podman --version` shows yours).
+
+**First setup**, on the Pi, as root, in the folder with these files:
+
+```
+podman build --format docker -t localhost/gatekeeperz:latest .
+install -m 600 .env.example /etc/gatekeeperz.env      # then edit it: router address, WAN interface, TZ, admin password
+mkdir -p /etc/containers/systemd
+install -m 644 gatekeeperz.container /etc/containers/systemd/
+systemctl daemon-reload
+systemctl start gatekeeperz
+journalctl -u gatekeeperz -f
+```
+
+It also starts at every boot. In `/etc/gatekeeperz.env`, write values without quotes and put comments on lines of their own.
+If the normally installed service is on the same machine, stop it first (see "Start").
+
+**Updates**, from your own computer (needs bash, Python 3 and ssh access to the Pi):
+
+```
+./deploy.sh
+```
+
+It asks for the Pi's user and address, shows what changed, builds and tests the new image on the Pi, and only then restarts the
+service. If the new version does not answer, it goes back to the previous image by itself. It needs 500 MB of free space on the Pi
+and does not touch the data or `/etc/gatekeeperz.env`. Your answers are saved in `.deploy.conf`, which git ignores.
+`./deploy.sh --rebuild` builds again with the newest Python base image, for security updates.
+
 ## Data
 
 Everything is in the `gatekeeperz-data` volume, mounted at `/data`: `usage.db`, `netflow.db`, `backups/`, `tls/` (the certificate) and the IP owner
